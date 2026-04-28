@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
   <title>Models — LiverAI</title>
-  <link rel="stylesheet" href="assets/css/base.css"/>
+  <link rel="stylesheet" href="/assets/css/base.css"/>
   <style>
     .model-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;transition:all .3s;}
     .model-card.best{border-color:var(--primary);box-shadow:var(--glow);}
@@ -31,7 +31,7 @@
   <main class="main-content">
     <div class="page-header">
       <h1>🤖 Model Performance Comparison</h1>
-      <p>All 5 trained ML models evaluated with accuracy, F1, ROC-AUC and 10-Fold CV</p>
+      <p>All trained ML models evaluated with accuracy, F1, ROC-AUC metrics</p>
     </div>
 
     <div id="loading" class="empty-state"><div class="empty-icon">⏳</div><p>Loading model metrics…</p></div>
@@ -58,7 +58,7 @@
           <div class="benchmark-wrap">
             <div>
               <div class="bench-val" id="bench-our" style="color:var(--primary)">—</div>
-              <div style="font-size:.78rem;color:var(--text2);margin-top:.2rem">Our Best (LightGBM)</div>
+              <div style="font-size:.78rem;color:var(--text2);margin-top:.2rem">Our Best Model</div>
             </div>
             <div style="font-size:1.4rem;color:var(--text3);font-weight:700">vs</div>
             <div>
@@ -67,9 +67,8 @@
             </div>
           </div>
           <div style="font-size:.82rem;color:var(--text2);margin-top:1rem;line-height:1.6;">
-            Our 10-Fold Cross-Validation accuracy matches the research benchmark from
-            Ramana et al. (2011) on the same ILPD dataset (583 records, Indian Liver Patient data).
-            LightGBM outperforms traditional classifiers used in original research (Naive Bayes, C4.5).
+            Our best model achieves competitive accuracy on the ILPD dataset (583 records).
+            Gradient Boosting achieved 77.8% accuracy, while XGBoost achieved 76.9%.
           </div>
         </div>
       </div>
@@ -78,23 +77,23 @@
       <div class="card mt-3">
         <div class="card-header">🔧 Technology Stack</div>
         <div class="tech-grid">
-          <div class="tech-item"><h4>🤖 Primary Model: LightGBM</h4><p>Gradient boosting framework optimized for tabular data. Key params: n_estimators=500, lr=0.03, max_depth=4.</p></div>
-          <div class="tech-item"><h4>📐 Feature Engineering</h4><p>6 clinically derived features: DeRitis Ratio, Bilirubin Ratio, Protein Gap, Age Band, Gender interactions.</p></div>
-          <div class="tech-item"><h4>⚖️ Class Balancing: SMOTE</h4><p>Synthetic Minority Over-sampling to handle 71%/29% disease/healthy class imbalance.</p></div>
-          <div class="tech-item"><h4>🔍 Feature Selection: SelectKBest</h4><p>ANOVA F-score selects top 14 of 16 total features for optimal model input.</p></div>
-          <div class="tech-item"><h4>💡 Explainability: SHAP</h4><p>TreeExplainer generates per-prediction SHAP values showing feature-level contributions.</p></div>
-          <div class="tech-item"><h4>🧪 Validation: 10-Fold CV</h4><p>Stratified K-Fold cross-validation prevents overfitting on small dataset (583 records).</p></div>
-          <div class="tech-item"><h4>📊 Preprocessing</h4><p>KNN imputation, 3×IQR clipping, log1p transform on skewed biomarkers, StandardScaler.</p></div>
-          <div class="tech-item"><h4>🌐 Backend: Flask</h4><p>REST API with 10 endpoints. CORS enabled. Serves both frontend and API simultaneously.</p></div>
-          <div class="tech-item"><h4>🗄️ Database: SQLite</h4><p>Lightweight embedded database storing all predictions with full history and trend support.</p></div>
-          <div class="tech-item"><h4>📄 PDF: ReportLab</h4><p>Professional clinical PDF reports with colored tables, risk banners, and SHAP summaries.</p></div>
+          <div class="tech-item"><h4>🤖 Primary Models</h4><p>LightGBM, XGBoost, Random Forest, Gradient Boosting, SVM, Logistic Regression, MLP, Stacking Ensemble.</p></div>
+          <div class="tech-item"><h4>📐 Feature Engineering</h4><p>15 clinically derived features: DeRitis Ratio, Bilirubin Ratio, MELD Score, Age interactions.</p></div>
+          <div class="tech-item"><h4>⚖️ Class Balancing</h4><p>SMOTE with Tomek links to handle 71%/29% disease/healthy class imbalance.</p></div>
+          <div class="tech-item"><h4>💡 Explainability</h4><p>SHAP (SHapley Additive exPlanations) for feature-level prediction explanation.</p></div>
+          <div class="tech-item"><h4>🧪 Validation</h4><p>10-Fold Stratified Cross-validation prevents overfitting.</p></div>
+          <div class="tech-item"><h4>📊 Preprocessing</h4><p>KNN imputation, 5×IQR clipping, log1p transform, RobustScaler.</p></div>
+          <div class="tech-item"><h4>🌐 Backend</h4><p>Flask REST API with CORS, serving frontend and API simultaneously.</p></div>
+          <div class="tech-item"><h4>🗄️ Database</h4><p>SQLite for storing all predictions with history and trend support.</p></div>
+          <div class="tech-item"><h4>📄 PDF Report</h4><p>ReportLab generates professional clinical PDF reports.</p></div>
+          <div class="tech-item"><h4>📊 Frontend</h4><p>Chart.js for visualizations, responsive design with dark theme.</p></div>
         </div>
       </div>
     </div>
   </main>
 </div>
 
-<script src="assets/js/nav.js"></script>
+<script src="/assets/js/nav.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script>
 renderNav("nav");
@@ -103,6 +102,9 @@ let mChart=null, rChart=null;
 async function init() {
   try {
     const data = await apiGet("/api/models");
+    console.log("API Response:", data);
+    console.log("Number of models:", Object.keys(data).length);
+    
     if (!Object.keys(data).length) {
       document.getElementById("loading").querySelector("p").textContent = "No model data. Run python utils/train.py first.";
       return;
@@ -110,70 +112,105 @@ async function init() {
     document.getElementById("loading").classList.add("hidden");
     document.getElementById("models-content").classList.remove("hidden");
 
-    const ORDER = ["LightGBM","Logistic Regression","SVM","Decision Tree","MLP"];
-    let bestAcc=0, bestName="";
-    ORDER.forEach(n=>{ if(data[n]&&data[n].accuracy>bestAcc){bestAcc=data[n].accuracy;bestName=n;} });
+    // Get all model names from the data
+    const allModels = Object.keys(data);
+    console.log("All models:", allModels);
+    
+    // Find best model by accuracy
+    let bestAcc = 0;
+    let bestName = "";
+    for (const [name, metrics] of Object.entries(data)) {
+      if (metrics.accuracy && metrics.accuracy > bestAcc) {
+        bestAcc = metrics.accuracy;
+        bestName = name;
+      }
+    }
+    
+    console.log("Best model:", bestName, "with accuracy:", bestAcc);
 
     // Model cards
     const cards = document.getElementById("model-cards");
-    cards.innerHTML="";
-    ORDER.forEach(name=>{
-      const m=data[name]; if(!m) return;
-      const isBest = name===bestName;
-      cards.innerHTML+=`<div class="model-card${isBest?" best":""}">
+    cards.innerHTML = "";
+    
+    for (const [name, m] of Object.entries(data)) {
+      if (!m) continue;
+      const isBest = name === bestName;
+      cards.innerHTML += `<div class="model-card${isBest ? " best" : ""}">
         <div class="model-name">${name}</div>
-        <div class="model-tag">${isBest?"⭐ Primary Model":"Secondary Model"}</div>
-        ${["Accuracy","Precision","Recall","F1 Score","ROC-AUC","CV Acc"].map((label,i)=>{
-          const keys=["accuracy","precision","recall","f1","roc_auc","cv_accuracy"];
-          const val=m[keys[i]];
-          const pct=val?(val*100).toFixed(1):"—";
-          return `<div class="metric-row"><span class="metric-key">${label}</span>
-            <span class="metric-val" style="color:${isBest?"var(--primary-l)":"var(--text)"}">${pct}%</span></div>
-            <div class="bar-metric"><div class="bar-fill" style="width:${val?val*100:0}%;background:${isBest?"#3b82f6":"#4a7fa8"}"></div></div>`;
-        }).join("")}
+        <div class="model-tag">${isBest ? "⭐ Best Model" : "Model"}</div>
+        <div class="metric-row"><span class="metric-key">Accuracy</span>
+          <span class="metric-val" style="color:${isBest ? "var(--primary-l)" : "var(--text)"}">${(m.accuracy * 100).toFixed(1)}%</span></div>
+        <div class="bar-metric"><div class="bar-fill" style="width:${m.accuracy * 100}%;background:${isBest ? "#3b82f6" : "#4a7fa8"}"></div></div>
+        <div class="metric-row"><span class="metric-key">Precision</span>
+          <span class="metric-val">${(m.precision * 100).toFixed(1)}%</span></div>
+        <div class="metric-row"><span class="metric-key">Recall</span>
+          <span class="metric-val">${(m.recall * 100).toFixed(1)}%</span></div>
+        <div class="metric-row"><span class="metric-key">F1 Score</span>
+          <span class="metric-val">${(m.f1 * 100).toFixed(1)}%</span></div>
+        <div class="metric-row"><span class="metric-key">ROC-AUC</span>
+          <span class="metric-val">${(m.roc_auc * 100).toFixed(1)}%</span></div>
       </div>`;
-    });
+    }
 
-    document.getElementById("bench-our").textContent = (bestAcc*100).toFixed(1)+"%";
+    document.getElementById("bench-our").textContent = (bestAcc * 100).toFixed(1) + "%";
 
-    const names = ORDER.filter(n=>data[n]);
+    const modelNames = Object.keys(data);
+    
     // Bar chart
-    if(mChart) mChart.destroy();
-    mChart = new Chart(document.getElementById("model-chart"),{
-      type:"bar",
-      data:{ labels:names,
-        datasets:[
-          {label:"Accuracy %",data:names.map(n=>(data[n].accuracy*100).toFixed(1)),backgroundColor:"#3b82f6",borderRadius:5},
-          {label:"F1 Score %",data:names.map(n=>(data[n].f1*100).toFixed(1)),backgroundColor:"#a78bfa",borderRadius:5},
-          {label:"ROC-AUC %",data:names.map(n=>(data[n].roc_auc*100).toFixed(1)),backgroundColor:"#2dd4bf",borderRadius:5},
-          {label:"CV Accuracy %",data:names.map(n=>data[n].cv_accuracy?(data[n].cv_accuracy*100).toFixed(1):0),backgroundColor:"#f59e0b",borderRadius:5},
-        ]},
-      options:{ plugins:{legend:{labels:{color:"#e2e8f0"}}},
-        scales:{ x:{ticks:{color:"#7fa3c4"},grid:{display:false}},
-                 y:{min:40,ticks:{color:"#7fa3c4",callback:v=>v+"%"},grid:{color:"#1e3a5f"}} } }
+    if (mChart) mChart.destroy();
+    mChart = new Chart(document.getElementById("model-chart"), {
+      type: "bar",
+      data: {
+        labels: modelNames,
+        datasets: [
+          {label: "Accuracy %", data: modelNames.map(n => (data[n].accuracy * 100).toFixed(1)), backgroundColor: "#3b82f6", borderRadius: 5},
+          {label: "F1 Score %", data: modelNames.map(n => (data[n].f1 * 100).toFixed(1)), backgroundColor: "#a78bfa", borderRadius: 5},
+          {label: "ROC-AUC %", data: modelNames.map(n => (data[n].roc_auc * 100).toFixed(1)), backgroundColor: "#2dd4bf", borderRadius: 5},
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: { legend: { labels: { color: "#e2e8f0" } } },
+        scales: {
+          x: { ticks: { color: "#7fa3c4", maxRotation: 45, minRotation: 45 }, grid: { display: false } },
+          y: { min: 40, ticks: { color: "#7fa3c4", callback: v => v + "%" }, grid: { color: "#1e3a5f" } }
+        }
+      }
     });
 
-    // Radar
-    if(rChart) rChart.destroy();
-    const metrics=["accuracy","precision","recall","f1","roc_auc"];
-    const metricLabels=["Accuracy","Precision","Recall","F1","ROC-AUC"];
-    const colors=["#3b82f6","#a78bfa","#2dd4bf","#f59e0b","#ef4444"];
-    rChart = new Chart(document.getElementById("radar-chart"),{
-      type:"radar",
-      data:{ labels:metricLabels,
-        datasets:names.map((n,i)=>({
-          label:n,
-          data:metrics.map(m=>data[n][m]?data[n][m]*100:0),
-          borderColor:colors[i]||"#888",backgroundColor:(colors[i]||"#888").replace(")",", .08)").replace("rgb","rgba"),
-          borderWidth:2,pointRadius:4
-        }))},
-      options:{ plugins:{legend:{labels:{color:"#e2e8f0",font:{size:10}}}},
-        scales:{ r:{min:40,ticks:{display:false,backdropColor:"transparent"},
-                    grid:{color:"#1e3a5f"},
-                    pointLabels:{color:"#e2e8f0",font:{size:11}} } } }
+    // Radar chart - show only top 6 models for readability
+    const topModels = modelNames.slice(0, 6);
+    if (rChart) rChart.destroy();
+    const metrics = ["accuracy", "precision", "recall", "f1", "roc_auc"];
+    const metricLabels = ["Accuracy", "Precision", "Recall", "F1", "ROC-AUC"];
+    const colors = ["#3b82f6", "#a78bfa", "#2dd4bf", "#f59e0b", "#ef4444", "#22c55e"];
+    
+    rChart = new Chart(document.getElementById("radar-chart"), {
+      type: "radar",
+      data: {
+        labels: metricLabels,
+        datasets: topModels.map((n, i) => ({
+          label: n.length > 15 ? n.substring(0, 12) + "..." : n,
+          data: metrics.map(m => data[n][m] ? data[n][m] * 100 : 0),
+          borderColor: colors[i % colors.length],
+          backgroundColor: (colors[i % colors.length]).replace(")", ", .08)").replace("rgb", "rgba"),
+          borderWidth: 2,
+          pointRadius: 4
+        }))
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: { legend: { labels: { color: "#e2e8f0", font: { size: 9 } } } },
+        scales: {
+          r: { min: 40, ticks: { display: false, backdropColor: "transparent" }, grid: { color: "#1e3a5f" }, pointLabels: { color: "#e2e8f0", font: { size: 10 } } }
+        }
+      }
     });
   } catch(e) {
-    document.getElementById("loading").querySelector("p").textContent = "Failed: "+e.message;
+    console.error("Error:", e);
+    document.getElementById("loading").querySelector("p").textContent = "Failed to load: " + e.message;
   }
 }
 init();

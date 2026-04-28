@@ -1,0 +1,9 @@
+{
+  "accuracy": 0.7009,
+  "cv_accuracy": 0.929,
+  "cv_std": 0.0369,
+  "model_type": "Combined (ILPD + Hepatitis)",
+  "total_samples": 583,
+  "disease_samples": 416,
+  "healthy_samples": 167
+}
