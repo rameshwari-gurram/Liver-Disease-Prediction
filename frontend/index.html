@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>LiverAI — Smart Liver Disease Prediction</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    body{display:block;}
+    .hero{text-align:center;padding:5rem 2rem 3rem;}
+    .hero-badge{display:inline-block;background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.3);color:var(--primary-l);border-radius:20px;padding:.35rem 1rem;font-size:.8rem;font-weight:600;margin-bottom:1.5rem;letter-spacing:.05em;}
+    .hero h1{font-size:3.2rem;font-weight:900;line-height:1.15;margin-bottom:1.2rem;background:linear-gradient(135deg,#fff 30%,#60a5fa,#a78bfa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+    .hero p{font-size:1.1rem;color:var(--text2);max-width:600px;margin:0 auto 2.5rem;line-height:1.7;}
+    .hero-btns{display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;}
+    .feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1.25rem;margin-top:3rem;}
+    .feature-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;transition:all .3s;display:block;color:inherit;}
+    .feature-card:hover{border-color:var(--primary);transform:translateY(-3px);box-shadow:var(--glow);}
+    .feature-icon{font-size:2rem;margin-bottom:1rem;}
+    .feature-card h3{font-size:.98rem;font-weight:700;margin-bottom:.5rem;}
+    .feature-card p{font-size:.83rem;color:var(--text2);line-height:1.6;}
+    .stats-bar{display:flex;justify-content:center;gap:3rem;flex-wrap:wrap;padding:2rem;background:var(--bg2);border-radius:var(--radius);border:1px solid var(--border);margin-top:3rem;}
+    .stat-num{font-size:2.2rem;font-weight:900;color:var(--primary-l);}
+    .stat-txt{font-size:.78rem;color:var(--text2);margin-top:.2rem;}
+    .top-nav{display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;border-bottom:1px solid var(--border);background:rgba(11,15,26,.95);position:sticky;top:0;z-index:100;}
+    .top-nav .brand{display:flex;align-items:center;gap:.6rem;font-size:1.1rem;font-weight:800;color:var(--primary-l);}
+    .top-nav-links a{padding:.45rem .85rem;border-radius:var(--radius-sm);color:var(--text2);font-size:.85rem;transition:all .2s;}
+    .top-nav-links a:hover{background:var(--bg3);color:var(--text);}
+  </style>
+</head>
+<body>
+<nav class="top-nav">
+  <div class="brand">🫀 LiverAI</div>
+  <div class="top-nav-links flex gap-1">
+    <a href="predict.html">Predict</a><a href="visualization.html">Charts</a>
+    <a href="history.html">History</a><a href="models.html">Models</a>
+  </div>
+  <a href="predict.html" class="btn btn-primary btn-sm">Get Started →</a>
+</nav>
+<div style="max-width:1100px;margin:0 auto;padding:0 2rem 4rem;">
+  <div class="hero">
+    <div class="hero-badge">✨ AI-Powered • Research-Grade • Explainable</div>
+    <h1>Smart Liver Disease<br/>Risk Prediction System</h1>
+    <p>Advanced healthcare AI that predicts liver disease risk, explains its reasoning, tracks your health over time, and gives actionable guidance — powered by LightGBM with 80%+ accuracy.</p>
+    <div class="hero-btns">
+      <a href="predict.html" class="btn btn-primary btn-lg">🔬 Start Prediction</a>
+      <a href="visualization.html" class="btn btn-secondary btn-lg">📊 View Dashboard</a>
+    </div>
+  </div>
+  <div class="stats-bar">
+    <div style="text-align:center"><div class="stat-num">80.3%</div><div class="stat-txt">10-Fold CV Accuracy</div></div>
+    <div style="text-align:center"><div class="stat-num">5</div><div class="stat-txt">ML Models</div></div>
+    <div style="text-align:center"><div class="stat-num">583</div><div class="stat-txt">Training Records</div></div>
+    <div style="text-align:center"><div class="stat-num">8</div><div class="stat-txt">Feature Pages</div></div>
+    <div style="text-align:center"><div class="stat-num">SHAP</div><div class="stat-txt">Explainable AI</div></div>
+  </div>
+  <div class="feature-grid">
+    <a href="predict.html" class="feature-card"><div class="feature-icon">🔬</div><h3>Risk Prediction</h3><p>Input clinical biomarkers and get instant risk probability with 3-tier classification.</p></a>
+    <a href="insights.html" class="feature-card"><div class="feature-icon">💡</div><h3>SHAP Explainability</h3><p>Understand which biomarkers drove the AI's decision with visual SHAP charts.</p></a>
+    <a href="report.html" class="feature-card"><div class="feature-icon">📄</div><h3>PDF Report</h3><p>Download a professional clinical report with analysis, AI explanation, and guidance.</p></a>
+    <a href="visualization.html" class="feature-card"><div class="feature-icon">📊</div><h3>Visualization Dashboard</h3><p>Charts comparing your values vs normal ranges with trend analysis.</p></a>
+    <a href="history.html" class="feature-card"><div class="feature-icon">🕓</div><h3>History Tracking</h3><p>All predictions stored locally. View records and compare over time.</p></a>
+    <a href="recommendations.html" class="feature-card"><div class="feature-icon">💊</div><h3>Recommendations</h3><p>Tailored diet, exercise, and lifestyle guidance based on your biomarker profile.</p></a>
+    <a href="early-warning.html" class="feature-card"><div class="feature-icon">⚠️</div><h3>Early Warning</h3><p>Detect borderline values before disease onset and estimate health trajectory.</p></a>
+    <a href="models.html" class="feature-card"><div class="feature-icon">🤖</div><h3>Model Comparison</h3><p>Compare all 5 ML models — LightGBM, SVM, LR, Decision Tree, MLP.</p></a>
+  </div>
+</div>
+<script>
+fetch('/api/health').then(r=>r.json()).then(d=>{
+  if(!d.model_loaded)document.body.insertAdjacentHTML('afterbegin','<div style="background:#7f1d1d;color:#fca5a5;padding:.7rem 2rem;text-align:center;font-size:.85rem;">⚠️ Model not loaded — run <code>python utils/train.py</code> first</div>');
+}).catch(()=>document.body.insertAdjacentHTML('afterbegin','<div style="background:#1c1917;color:#a8a29e;padding:.7rem 2rem;text-align:center;font-size:.85rem;">⚠️ Backend offline — run <code>python app.py</code></div>'));
+</script>
+</body></html>

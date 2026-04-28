@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>SHAP Insights — LiverAI</title>
+  <link rel="stylesheet" href="/assets/css/base.css"/>
+  <style>
+    .shap-row { display:grid;grid-template-columns:180px 1fr 80px;align-items:center;gap:.75rem;margin-bottom:.5rem; }
+    .shap-lbl { font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+    .shap-bar-bg { background:var(--bg3);border-radius:4px;height:12px;overflow:hidden; }
+    .shap-bar-fill { height:100%;border-radius:4px;transition:width .9s ease; }
+    .shap-val { font-size:.78rem;color:var(--text2);text-align:right; }
+    .shap-legend { display:flex;gap:1.5rem;font-size:.78rem;margin-bottom:1rem; }
+    .leg-item { display:flex;align-items:center;gap:.4rem; }
+    .leg-dot  { width:12px;height:12px;border-radius:50%; }
+    .impact-card { background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);
+                   padding:1rem;display:flex;align-items:center;gap:.75rem; }
+    .impact-rank { font-size:1.4rem;font-weight:900;color:var(--text3);min-width:28px; }
+    .impact-feat { font-weight:700;font-size:.9rem; }
+    .impact-dir  { font-size:.78rem;color:var(--text2);margin-top:.15rem; }
+    .record-selector { background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);
+                       padding:1rem;margin-bottom:1.5rem;display:flex;gap:1rem;align-items:center;
+                       flex-wrap:wrap; }
+    .record-selector select { min-width: 300px; }
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>💡 SHAP Explainability</h1>
+      <p>Understand exactly which biomarkers drove the AI's prediction — and by how much</p>
+    </div>
+
+    <!-- Record Selector -->
+    <div class="record-selector">
+      <span style="font-weight:600;">📋 Select a prediction:</span>
+      <select id="record-select" class="form-input">
+        <option value="">— Load from history —</option>
+      </select>
+      <button class="btn btn-primary" onclick="loadSelectedRecord()">Load SHAP Analysis</button>
+      <button class="btn btn-secondary" onclick="loadLatestRecord()">📊 Latest Prediction</button>
+    </div>
+
+    <div id="no-result" class="empty-state">
+      <div class="empty-icon">🔬</div>
+      <p>No predictions found. <a href="/predict.html">Run a prediction first</a> to see SHAP insights.</p>
+    </div>
+
+    <div id="shap-content" class="hidden">
+      <!-- Summary -->
+      <div class="grid-3 section-gap" id="summary-cards"></div>
+
+      <!-- SHAP bar chart -->
+      <div class="card mt-3">
+        <div class="card-header">📊 Feature Contribution Waterfall</div>
+        <div class="shap-legend">
+          <div class="leg-item"><div class="leg-dot" style="background:#ef4444"></div><span>Increases disease risk</span></div>
+          <div class="leg-item"><div class="leg-dot" style="background:#22c55e"></div><span>Decreases disease risk (protective)</span></div>
+        </div>
+        <div id="shap-bars"></div>
+      </div>
+
+      <!-- Global feature importance -->
+      <div class="card mt-3">
+        <div class="card-header">🌐 Global Feature Importance (LightGBM Gain)</div>
+        <p style="font-size:.82rem;color:var(--text2);margin-bottom:1rem;">
+          Computed across all training data — shows which features matter most overall, not just for this patient.
+        </p>
+        <canvas id="fi-chart" height="300"></canvas>
+      </div>
+
+      <!-- Top impacts text -->
+      <div class="card mt-3">
+        <div class="card-header">🏆 Top 5 Prediction Drivers</div>
+        <div id="top-impacts" style="display:flex;flex-direction:column;gap:.6rem;"></div>
+      </div>
+
+      <!-- SHAP table -->
+      <div class="card mt-3">
+        <div class="card-header">📋 Full SHAP Value Table</div>
+        <div class="table-wrap">
+          <table style="width:100%">
+            <thead>
+              <tr>
+                <th>#</th><th>Feature</th><th>Patient Value</th><th>SHAP Value</th><th>Impact Direction</th>
+              </tr>
+            </thead>
+            <tbody id="shap-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="/assets/js/nav.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+renderNav("nav");
+let fiChart = null;
+let currentRecord = null;
+
+// Load history into dropdown
+async function loadHistoryDropdown() {
+  try {
+    const history = await apiGet("/api/history?limit=50");
+    const select = document.getElementById("record-select");
+    select.innerHTML = '<option value="">— Select a record —</option>';
+    
+    if (history && history.length > 0) {
+      history.forEach(record => {
+        const option = document.createElement("option");
+        option.value = record.id;
+        const date = new Date(record.timestamp).toLocaleString();
+        option.textContent = `#${record.id} | ${date} | ${record.patient_id || "unknown"} | ${record.risk_level} (${record.probability.toFixed(1)}%)`;
+        select.appendChild(option);
+      });
+      
+      // Auto-load the most recent record
+      if (history.length > 0) {
+        loadRecord(history[0].id);
+      } else {
+        document.getElementById("no-result").classList.remove("hidden");
+      }
+    } else {
+      document.getElementById("no-result").classList.remove("hidden");
+    }
+  } catch(e) {
+    console.error("Failed to load history:", e);
+    document.getElementById("no-result").classList.remove("hidden");
+  }
+}
+
+// Load selected record from dropdown
+async function loadSelectedRecord() {
+  const select = document.getElementById("record-select");
+  const recordId = select.value;
+  if (!recordId) {
+    showToast("Please select a record", "error");
+    return;
+  }
+  await loadRecord(recordId);
+}
+
+// Load latest record
+async function loadLatestRecord() {
+  try {
+    const history = await apiGet("/api/history?limit=1");
+    if (history && history.length > 0) {
+      await loadRecord(history[0].id);
+    } else {
+      showToast("No predictions found. Run a prediction first.", "error");
+    }
+  } catch(e) {
+    showToast("Failed to load latest record", "error");
+  }
+}
+
+// Load a specific record by ID
+async function loadRecord(recordId) {
+  try {
+    const record = await apiGet(`/api/history/${recordId}`);
+    currentRecord = record;
+    renderShapContent(record);
+    document.getElementById("no-result").classList.add("hidden");
+    document.getElementById("shap-content").classList.remove("hidden");
+  } catch(e) {
+    showToast("Failed to load record: " + e.message, "error");
+  }
+}
+
+function renderShapContent(record) {
+  const shap = record.shap_top || [];
+  const rl = record.risk_level;
+  const color = rl === "Low" ? "var(--low)" : rl === "Medium" ? "var(--medium)" : "var(--high)";
+  
+  // Summary cards
+  document.getElementById("summary-cards").innerHTML = `
+    <div class="stat-card"><div class="stat-val" style="color:${color}">${record.probability.toFixed(1)}%</div><div class="stat-lbl">Disease Probability</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:${color}">${rl}</div><div class="stat-lbl">Risk Classification</div></div>
+    <div class="stat-card"><div class="stat-val">${shap.length}</div><div class="stat-lbl">SHAP Features Analyzed</div></div>
+  `;
+  
+  // Render SHAP bars
+  renderShapBars(shap);
+  
+  // Render top impacts
+  renderTopImpacts(shap);
+  
+  // Render SHAP table
+  renderShapTable(shap, record.features);
+}
+
+function renderShapBars(shap) {
+  const maxAbs = Math.max(...shap.map(s => Math.abs(s.shap_value)), 0.01);
+  const container = document.getElementById("shap-bars");
+  container.innerHTML = "";
+  
+  if (!shap.length) {
+    container.innerHTML = '<p style="color:var(--text3);padding:2rem;text-align:center">No SHAP data available for this prediction.</p>';
+    return;
+  }
+  
+  shap.forEach(s => {
+    const pct = (Math.abs(s.shap_value) / maxAbs * 100).toFixed(1);
+    const color = s.shap_value >= 0 ? "#ef4444" : "#22c55e";
+    container.innerHTML += `<div class="shap-row">
+      <div class="shap-lbl" title="${s.feature}">${s.feature}</div>
+      <div class="shap-bar-bg"><div class="shap-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="shap-val" style="color:${color}">${s.shap_value >= 0 ? "+" : ""}${s.shap_value.toFixed(4)}</div>
+    </div>`;
+  });
+}
+
+function renderTopImpacts(shap) {
+  const container = document.getElementById("top-impacts");
+  container.innerHTML = "";
+  
+  if (!shap.length) {
+    container.innerHTML = '<p style="color:var(--text3);padding:1rem">No SHAP data available.</p>';
+    return;
+  }
+  
+  shap.slice(0, 5).forEach((s, i) => {
+    const color = s.shap_value >= 0 ? "#ef4444" : "#22c55e";
+    const dir = s.shap_value >= 0 ? "Increased disease risk" : "Decreased disease risk (protective)";
+    const pct = Math.abs(s.shap_value * 100).toFixed(1);
+    container.innerHTML += `<div class="impact-card">
+      <div class="impact-rank">#${i+1}</div>
+      <div style="flex:1">
+        <div class="impact-feat">${s.feature}</div>
+        <div class="impact-dir" style="color:${color}">${dir} — contributed ${pct}% to the decision</div>
+      </div>
+      <div style="font-size:1.1rem;font-weight:800;color:${color}">${s.shap_value >= 0 ? "+" : ""}${s.shap_value.toFixed(4)}</div>
+    </div>`;
+  });
+}
+
+function renderShapTable(shap, features) {
+  const tbody = document.getElementById("shap-table-body");
+  tbody.innerHTML = "";
+  
+  if (!shap.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center">No SHAP data available</td></tr>';
+    return;
+  }
+  
+  shap.forEach((s, i) => {
+    const color = s.shap_value >= 0 ? "var(--high)" : "var(--low)";
+    const dir = s.shap_value >= 0 ? "↑ Increases Risk" : "↓ Reduces Risk";
+    const rawValue = features ? features[s.feature] : s.raw_value;
+    tbody.innerHTML += `<tr>
+      <td>${i+1}</td>
+      <td><strong>${s.feature}</strong></td>
+      <td>${rawValue !== undefined ? rawValue.toFixed(4) : '—'}</td>
+      <td style="color:${color};font-weight:700">${s.shap_value >= 0 ? "+" : ""}${s.shap_value.toFixed(4)}</td>
+      <td style="color:${color}">${dir}</td>
+    </tr>`;
+  });
+}
+
+// Load global feature importance
+async function loadGlobalFeatureImportance() {
+  try {
+    const fi = await apiGet("/api/feature-importance");
+    if (!fi || !fi.length) return;
+    
+    const top = fi.slice(0, 12);
+    if (fiChart) fiChart.destroy();
+    
+    fiChart = new Chart(document.getElementById("fi-chart"), {
+      type: "bar",
+      data: {
+        labels: top.map(f => f.feature),
+        datasets: [{
+          label: "Feature Importance (Gain)",
+          data: top.map(f => f.importance),
+          backgroundColor: top.map((_, i) => `hsl(${215 + i * 10}, 70%, 55%)`),
+          borderRadius: 6
+        }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: "#7fa3c4" }, grid: { color: "#1e3a5f" } },
+          y: { ticks: { color: "#e2e8f0", font: { size: 11 } }, grid: { display: false } }
+        }
+      }
+    });
+  } catch(e) {
+    console.warn("Failed to load feature importance:", e);
+  }
+}
+
+// Initialize
+async function init() {
+  await loadHistoryDropdown();
+  await loadGlobalFeatureImportance();
+}
+
+init();
+</script>
+</body>
+</html>

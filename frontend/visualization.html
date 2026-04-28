@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Visualization — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .chart-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;}
+    .gauge-wrap{position:relative;width:180px;height:90px;margin:0 auto;}
+    .gauge-val{text-align:center;font-size:1.8rem;font-weight:900;margin-top:.3rem;}
+    .gauge-lbl{text-align:center;font-size:.75rem;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;}
+    .norm-row{display:flex;align-items:center;gap:.75rem;padding:.55rem 0;border-bottom:1px solid var(--border);font-size:.84rem;}
+    .norm-bar-bg{flex:1;height:8px;background:var(--bg3);border-radius:4px;position:relative;}
+    .norm-bar-range{position:absolute;height:100%;border-radius:4px;background:rgba(34,197,94,.35);}
+    .norm-bar-val{position:absolute;top:50%;transform:translateY(-50%);width:4px;height:16px;background:var(--primary);border-radius:2px;box-shadow:0 0 6px rgba(59,130,246,.8);}
+    .grid-2c{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;}
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>📊 Visualization Dashboard</h1>
+      <p>Charts showing your biomarker values, risk profile, and historical trends</p>
+    </div>
+
+    <div id="no-result" class="empty-state">
+      <div class="empty-icon">📊</div>
+      <p><a href="predict.html">Run a prediction first</a> to visualize your data.</p>
+    </div>
+
+    <div id="viz-content" class="hidden">
+
+      <!-- Row 1: Gauges -->
+      <div class="grid-4">
+        <div class="chart-card text-center">
+          <div class="card-header" style="justify-content:center;border:none;padding-bottom:0">Risk Probability</div>
+          <canvas id="gauge-prob" height="120"></canvas>
+          <div class="gauge-val" id="g-prob-val">—</div>
+          <div class="gauge-lbl">Disease Risk</div>
+        </div>
+        <div class="chart-card text-center">
+          <div class="card-header" style="justify-content:center;border:none;padding-bottom:0">Health Score</div>
+          <canvas id="gauge-score" height="120"></canvas>
+          <div class="gauge-val" id="g-score-val">—</div>
+          <div class="gauge-lbl">Out of 100</div>
+        </div>
+        <div class="chart-card text-center">
+          <div class="card-header" style="justify-content:center;border:none;padding-bottom:0">Abnormal Values</div>
+          <div style="font-size:3.5rem;font-weight:900;margin:1rem 0" id="g-abnormal-val">—</div>
+          <div class="gauge-lbl">Biomarkers out of range</div>
+        </div>
+        <div class="chart-card text-center">
+          <div class="card-header" style="justify-content:center;border:none;padding-bottom:0">Risk Level</div>
+          <div style="font-size:2rem;font-weight:900;margin:1.2rem 0" id="g-risk-val">—</div>
+          <div class="gauge-lbl">Classification</div>
+        </div>
+      </div>
+
+      <!-- Row 2: Bar chart + Radar -->
+      <div class="grid-2c mt-3">
+        <div class="chart-card">
+          <div class="card-header">📈 Your Values vs Normal Range</div>
+          <canvas id="bar-chart" height="280"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="card-header">🕸 Biomarker Radar Profile</div>
+          <canvas id="radar-chart" height="280"></canvas>
+        </div>
+      </div>
+
+      <!-- Row 3: Normal range visual bars -->
+      <div class="chart-card mt-3">
+        <div class="card-header">📏 Visual Normal Range Comparison</div>
+        <div id="range-bars"></div>
+      </div>
+
+      <!-- Row 4: Trend + Model accuracy -->
+      <div class="grid-2c mt-3">
+        <div class="chart-card">
+          <div class="card-header">📉 Risk History Trend</div>
+          <div style="margin-bottom:.75rem;display:flex;gap:.5rem;align-items:center;">
+            <select class="form-input" id="trend-pid-sel" style="max-width:220px;"></select>
+            <button class="btn btn-secondary btn-sm" onclick="loadTrend()">Load</button>
+          </div>
+          <canvas id="trend-chart" height="200"></canvas>
+          <p id="trend-msg" style="color:var(--text3);font-size:.8rem;margin-top:.5rem;text-align:center">Select a patient to see trend</p>
+        </div>
+        <div class="chart-card">
+          <div class="card-header">🤖 Model Accuracy Comparison</div>
+          <canvas id="model-chart" height="260"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+renderNav("nav");
+
+const CHART_OPTS = { responsive:true,
+  plugins:{ legend:{ labels:{ color:"#e2e8f0",font:{size:11} } } },
+  scales:{ x:{ ticks:{color:"#7fa3c4"}, grid:{color:"#1e3a5f"} },
+           y:{ ticks:{color:"#7fa3c4"}, grid:{color:"#1e3a5f"} } }
+};
+const NORMAL_RANGES = {
+  Total_Bilirubin:{lo:0.2,hi:1.2,unit:"mg/dL",max:5},
+  Direct_Bilirubin:{lo:0,hi:0.3,unit:"mg/dL",max:3},
+  Alkaline_Phosphatase:{lo:44,hi:147,unit:"U/L",max:600},
+  SGPT:{lo:7,hi:56,unit:"U/L",max:400},
+  SGOT:{lo:10,hi:40,unit:"U/L",max:400},
+  Total_Proteins:{lo:6,hi:8.3,unit:"g/dL",max:10},
+  Albumin:{lo:3.5,hi:5,unit:"g/dL",max:6},
+  AG_Ratio:{lo:1,hi:2.5,unit:"",max:4},
+};
+
+let charts = {};
+
+function destroyChart(id) { if(charts[id]){ charts[id].destroy(); delete charts[id]; } }
+
+async function init() {
+  const res = getLastResult();
+  if (!res) return;
+  document.getElementById("no-result").classList.add("hidden");
+  document.getElementById("viz-content").classList.remove("hidden");
+
+  renderGauges(res);
+  renderBarChart(res);
+  renderRadarChart(res);
+  renderRangeBars(res);
+  await loadModelChart();
+  await populatePidSelector();
+}
+
+function renderGauges(res) {
+  const rl = res.risk_level;
+  const color = rl==="Low"?"#22c55e":rl==="Medium"?"#f59e0b":"#ef4444";
+
+  // Probability doughnut
+  destroyChart("gauge-prob");
+  charts["gauge-prob"] = new Chart(document.getElementById("gauge-prob"), {
+    type:"doughnut",
+    data:{ datasets:[{ data:[res.probability,100-res.probability],
+      backgroundColor:[color,"#1e3a5f"], borderWidth:0, circumference:180, rotation:270 }] },
+    options:{ cutout:"75%", plugins:{legend:{display:false}}, responsive:true }
+  });
+  document.getElementById("g-prob-val").textContent = res.probability.toFixed(1)+"%";
+  document.getElementById("g-prob-val").style.color = color;
+
+  // Health score doughnut
+  const hs = res.health_score||{score:0,color:"#3b82f6"};
+  destroyChart("gauge-score");
+  charts["gauge-score"] = new Chart(document.getElementById("gauge-score"), {
+    type:"doughnut",
+    data:{ datasets:[{ data:[hs.score,100-hs.score],
+      backgroundColor:[hs.color,"#1e3a5f"], borderWidth:0, circumference:180, rotation:270 }] },
+    options:{ cutout:"75%", plugins:{legend:{display:false}}, responsive:true }
+  });
+  document.getElementById("g-score-val").textContent = (hs.score||0)+"/100";
+  document.getElementById("g-score-val").style.color = hs.color||"#3b82f6";
+
+  // Abnormal count
+  const abnCount = (res.abnormal_values||[]).filter(b=>b.status!=="normal").length;
+  document.getElementById("g-abnormal-val").textContent = abnCount;
+  document.getElementById("g-abnormal-val").style.color = abnCount===0?"#22c55e":abnCount<=2?"#f59e0b":"#ef4444";
+
+  document.getElementById("g-risk-val").textContent = rl;
+  document.getElementById("g-risk-val").style.color = color;
+}
+
+function renderBarChart(res) {
+  const feat = res._features || {};
+  const keys = Object.keys(NORMAL_RANGES);
+  const vals = keys.map(k=>parseFloat(feat[k])||0);
+  const norms= keys.map(k=>(NORMAL_RANGES[k].lo+NORMAL_RANGES[k].hi)/2);
+  const colors = keys.map(k=>{
+    const v=parseFloat(feat[k])||0;
+    const r=NORMAL_RANGES[k];
+    return v>r.hi||v<r.lo?"rgba(239,68,68,.7)":"rgba(34,197,94,.7)";
+  });
+  destroyChart("bar-chart");
+  charts["bar-chart"] = new Chart(document.getElementById("bar-chart"),{
+    type:"bar",
+    data:{ labels:keys.map(k=>k.replace(/_/g," ")),
+      datasets:[
+        {label:"Your Value",data:vals,backgroundColor:colors,borderRadius:5},
+        {label:"Normal Mid",data:norms,backgroundColor:"rgba(59,130,246,.3)",borderRadius:5,type:"line",
+         borderColor:"#3b82f6",borderWidth:2,pointRadius:4,fill:false}
+      ]},
+    options:{...CHART_OPTS, plugins:{...CHART_OPTS.plugins, title:{display:false}}}
+  });
+}
+
+function renderRadarChart(res) {
+  const feat = res._features || {};
+  const keys = ["Total_Bilirubin","Direct_Bilirubin","SGPT","SGOT","Albumin","AG_Ratio"];
+  const labels = keys.map(k=>k.replace(/_/g," "));
+  // Normalize each value to 0-1 scale relative to max
+  const vals = keys.map(k=>{
+    const v=parseFloat(feat[k])||0;
+    const r=NORMAL_RANGES[k];
+    return Math.min(v/r.max, 1);
+  });
+  const normVals = keys.map(k=>{
+    const r=NORMAL_RANGES[k];
+    return (r.hi/r.max);
+  });
+  destroyChart("radar-chart");
+  charts["radar-chart"] = new Chart(document.getElementById("radar-chart"),{
+    type:"radar",
+    data:{ labels,
+      datasets:[
+        {label:"Your Values",data:vals,borderColor:"#3b82f6",backgroundColor:"rgba(59,130,246,.15)",
+         borderWidth:2,pointBackgroundColor:"#3b82f6"},
+        {label:"Normal Range",data:normVals,borderColor:"#22c55e",backgroundColor:"rgba(34,197,94,.08)",
+         borderWidth:2,borderDash:[5,3],pointBackgroundColor:"#22c55e"}
+      ]},
+    options:{ plugins:{legend:{labels:{color:"#e2e8f0"}}},
+      scales:{ r:{ ticks:{display:false},grid:{color:"#1e3a5f"},
+                   pointLabels:{color:"#e2e8f0",font:{size:10}} } } }
+  });
+}
+
+function renderRangeBars(res) {
+  const feat = res._features || {};
+  const container = document.getElementById("range-bars");
+  container.innerHTML = "";
+  Object.entries(NORMAL_RANGES).forEach(([k,r])=>{
+    const val = parseFloat(feat[k]);
+    if (isNaN(val)) return;
+    const pct  = Math.min(val/r.max*100,100);
+    const loPct= r.lo/r.max*100;
+    const hiPct= r.hi/r.max*100;
+    const status = val<r.lo?"low":val>r.hi?"high":"normal";
+    const dotColor = status==="normal"?"#22c55e":status==="high"?"#ef4444":"#f59e0b";
+    container.innerHTML += `<div class="norm-row">
+      <span style="min-width:160px;font-weight:600;font-size:.82rem">${k.replace(/_/g," ")}</span>
+      <div class="norm-bar-bg">
+        <div class="norm-bar-range" style="left:${loPct}%;width:${hiPct-loPct}%"></div>
+        <div class="norm-bar-val" style="left:${pct}%;background:${dotColor}"></div>
+      </div>
+      <span style="min-width:80px;font-size:.78rem;text-align:right;color:${dotColor};font-weight:700">${val} ${r.unit}</span>
+      <span class="badge badge-${status==="normal"?"normal":status==="high"?"high":"medium"}" style="min-width:55px;text-align:center">${status}</span>
+    </div>`;
+  });
+}
+
+async function loadModelChart() {
+  try {
+    const data = await apiGet("/api/models");
+    const names= Object.keys(data);
+    if (!names.length) return;
+    destroyChart("model-chart");
+    charts["model-chart"] = new Chart(document.getElementById("model-chart"),{
+      type:"bar",
+      data:{ labels:names,
+        datasets:[
+          {label:"Accuracy %",data:names.map(n=>(data[n].accuracy*100).toFixed(1)),backgroundColor:"#3b82f6",borderRadius:5},
+          {label:"F1 Score %",data:names.map(n=>(data[n].f1*100).toFixed(1)),backgroundColor:"#a78bfa",borderRadius:5},
+          {label:"ROC-AUC %",data:names.map(n=>(data[n].roc_auc*100).toFixed(1)),backgroundColor:"#2dd4bf",borderRadius:5},
+        ]},
+      options:{...CHART_OPTS, scales:{
+        x:{ticks:{color:"#7fa3c4"},grid:{display:false}},
+        y:{min:40,ticks:{color:"#7fa3c4",callback:v=>v+"%"},grid:{color:"#1e3a5f"}}
+      }}
+    });
+  } catch(e) {}
+}
+
+async function populatePidSelector() {
+  try {
+    const pids = await apiGet("/api/patients");
+    const sel  = document.getElementById("trend-pid-sel");
+    sel.innerHTML = '<option value="">Select patient…</option>';
+    pids.forEach(p => {
+      const o=document.createElement("option"); o.value=o.textContent=p; sel.appendChild(o);
+    });
+  } catch(e) {}
+}
+
+let trendChart=null;
+async function loadTrend() {
+  const pid = document.getElementById("trend-pid-sel").value;
+  if (!pid) return;
+  try {
+    const data = await apiGet(`/api/trend/${encodeURIComponent(pid)}`);
+    document.getElementById("trend-msg").textContent = data.length<2 ? "Need ≥2 records for trend" : "";
+    if (data.length<2) return;
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById("trend-chart"),{
+      type:"line",
+      data:{ labels:data.map(t=>t.timestamp.slice(0,16)),
+        datasets:[
+          {label:"Risk %",data:data.map(t=>t.probability),borderColor:"#ef4444",
+           backgroundColor:"rgba(239,68,68,.1)",borderWidth:2,fill:true,tension:.3,pointRadius:5},
+          {label:"Health Score",data:data.map(t=>t.health_score),borderColor:"#22c55e",
+           backgroundColor:"rgba(34,197,94,.05)",borderWidth:2,fill:false,tension:.3,pointRadius:5},
+        ]},
+      options:{ plugins:{legend:{labels:{color:"#e2e8f0"}}},
+        scales:{ x:{ticks:{color:"#7fa3c4",maxRotation:30},grid:{color:"#1e3a5f"}},
+                 y:{min:0,max:100,ticks:{color:"#7fa3c4"},grid:{color:"#1e3a5f"}} } }
+    });
+  } catch(e) { showToast(e.message,"error"); }
+}
+
+init();
+</script>
+</body>
+</html>

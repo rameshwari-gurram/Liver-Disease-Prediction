@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Report — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .report-preview{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:2rem;}
+    .report-section{margin-bottom:1.75rem;}
+    .report-section h3{font-size:1rem;font-weight:700;color:var(--primary-l);margin-bottom:.75rem;padding-bottom:.4rem;border-bottom:1px solid var(--border);}
+    .kv-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;}
+    .kv-row{display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--bg3);border-radius:6px;font-size:.85rem;}
+    .kv-key{color:var(--text2);font-weight:500;}
+    .kv-val{font-weight:700;color:var(--text);}
+    .report-risk-banner{text-align:center;padding:1.5rem;border-radius:var(--radius-sm);margin-bottom:1.5rem;}
+    .bm-table td, .bm-table th{padding:.6rem .9rem;}
+    .status-pill{display:inline-block;padding:.18rem .55rem;border-radius:10px;font-size:.72rem;font-weight:700;}
+    .status-normal{background:rgba(34,197,94,.15);color:#22c55e;}
+    .status-high{background:rgba(239,68,68,.15);color:#ef4444;}
+    .status-low-val{background:rgba(245,158,11,.15);color:#f59e0b;}
+    .hist-selector{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1.5rem;}
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>📄 Report & PDF Download</h1>
+      <p>View detailed clinical report for any prediction and download as PDF</p>
+    </div>
+
+    <!-- Record selector from history -->
+    <div class="card">
+      <div class="card-header">🗂 Select Prediction Record</div>
+      <div class="hist-selector">
+        <select class="form-input" id="rec-select" style="max-width:320px;">
+          <option value="">— Load from history —</option>
+        </select>
+        <button class="btn btn-secondary" onclick="loadFromHistory()">Load Record</button>
+        <span style="color:var(--text3);font-size:.82rem;">— or use the last prediction —</span>
+        <button class="btn btn-primary" onclick="useLastResult()">Use Last Prediction</button>
+      </div>
+    </div>
+
+    <div id="no-result" class="empty-state">
+      <div class="empty-icon">📄</div>
+      <p><a href="predict.html">Run a prediction</a> or select a record above to generate a report.</p>
+    </div>
+
+    <div id="report-panel" class="hidden mt-3">
+      <!-- Action bar -->
+      <div class="flex gap-1 mt-1" style="margin-bottom:1.25rem;flex-wrap:wrap;">
+        <button class="btn btn-primary btn-lg" id="btn-download">⬇ Download PDF Report</button>
+        <button class="btn btn-secondary" onclick="window.print()">🖨 Print</button>
+      </div>
+
+      <div class="report-preview" id="report-body">
+        <!-- Risk Banner -->
+        <div class="report-risk-banner" id="risk-banner">
+          <div style="font-size:1rem;font-weight:600;margin-bottom:.5rem;opacity:.8">PREDICTION RESULT</div>
+          <div id="rp-verdict" style="font-size:1.6rem;font-weight:900;margin-bottom:.35rem;"></div>
+          <div style="display:flex;justify-content:center;gap:2rem;flex-wrap:wrap;margin-top:.75rem;">
+            <div><div id="rp-prob" style="font-size:1.8rem;font-weight:900;"></div><div style="font-size:.75rem;opacity:.7">Disease Probability</div></div>
+            <div><div id="rp-rl" style="font-size:1.8rem;font-weight:900;"></div><div style="font-size:.75rem;opacity:.7">Risk Level</div></div>
+            <div><div id="rp-hs" style="font-size:1.8rem;font-weight:900;"></div><div style="font-size:.75rem;opacity:.7">Health Score</div></div>
+          </div>
+        </div>
+
+        <!-- Patient Info -->
+        <div class="report-section">
+          <h3>👤 Patient Information</h3>
+          <div class="kv-grid" id="rp-patient"></div>
+        </div>
+
+        <!-- Biomarkers -->
+        <div class="report-section">
+          <h3>🧪 Biomarker Values vs Normal Range</h3>
+          <div class="table-wrap">
+            <table class="bm-table"><thead><tr>
+              <th>Biomarker</th><th>Your Value</th><th>Normal Range</th><th>Status</th>
+            </tr></thead>
+            <tbody id="rp-bm-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SHAP -->
+        <div class="report-section" id="rp-shap-section">
+          <h3>💡 AI Explainability — Key Factors</h3>
+          <p style="font-size:.83rem;color:var(--text2);margin-bottom:.75rem;">Positive SHAP = increases disease risk. Negative SHAP = reduces risk.</p>
+          <div id="rp-shap-list"></div>
+        </div>
+
+        <!-- Condition Hints -->
+        <div class="report-section">
+          <h3>🩺 Possible Condition Hints</h3>
+          <div id="rp-conditions"></div>
+        </div>
+
+        <!-- Recommendations -->
+        <div class="report-section">
+          <h3>💊 Personalized Recommendations</h3>
+          <div id="rp-recs"></div>
+        </div>
+
+        <!-- Disclaimer -->
+        <div style="background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:1rem;font-size:.8rem;color:var(--text2);">
+          ⚠️ <strong>Disclaimer:</strong> This report is generated by an AI system for informational purposes only.
+          It does NOT constitute a medical diagnosis. Always consult a qualified healthcare professional.
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script>
+renderNav("nav");
+let currentRecordId = null;
+
+async function init() {
+  await populateSelect();
+  const last = getLastResult();
+  if (last) useLastResult();
+}
+
+async function populateSelect() {
+  try {
+    const hist = await apiGet("/api/history?limit=50");
+    const sel  = document.getElementById("rec-select");
+    hist.forEach(r => {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = `#${r.id} | ${r.timestamp} | ${r.patient_id} | ${r.risk_level} ${r.probability.toFixed(1)}%`;
+      sel.appendChild(opt);
+    });
+  } catch(e) {}
+}
+
+async function loadFromHistory() {
+  const id = document.getElementById("rec-select").value;
+  if (!id) { showToast("Select a record first","error"); return; }
+  try {
+    const rec = await apiGet(`/api/history/${id}`);
+    currentRecordId = rec.id;
+    renderReport({
+      probability: rec.probability, risk_level: rec.risk_level,
+      prediction: rec.prediction,
+      health_score: { score: rec.health_score||0, grade:"—", label:"—", color:"var(--text)" },
+      abnormal_values: computeAbnormal(rec.features),
+      shap: rec.shap_top||[],
+      condition_hints: [],
+      recommendations: { alerts:[], lifestyle:[] },
+      _features: rec.features,
+      _timestamp: rec.timestamp, _patient_id: rec.patient_id, _id: rec.id,
+    });
+  } catch(e) { showToast(e.message,"error"); }
+}
+
+function useLastResult() {
+  const res = getLastResult();
+  if (!res) { showToast("No prediction found. Run a prediction first.","error"); return; }
+  currentRecordId = res.record_id;
+  renderReport(res);
+}
+
+const RANGES = {
+  Total_Bilirubin:(v)=>v<0.2?"low":v>1.2?"high":"normal",
+  Direct_Bilirubin:(v)=>v>0.3?"high":"normal",
+  Alkaline_Phosphatase:(v)=>v<44?"low":v>147?"high":"normal",
+  SGPT:(v)=>v<7?"low":v>56?"high":"normal",
+  SGOT:(v)=>v<10?"low":v>40?"high":"normal",
+  Total_Proteins:(v)=>v<6?"low":v>8.3?"high":"normal",
+  Albumin:(v)=>v<3.5?"low":v>5?"high":"normal",
+  AG_Ratio:(v)=>v<1?"low":v>2.5?"high":"normal",
+};
+const RANGE_LABELS = {
+  Total_Bilirubin:"0.2–1.2 mg/dL", Direct_Bilirubin:"0–0.3 mg/dL",
+  Alkaline_Phosphatase:"44–147 U/L", SGPT:"7–56 U/L", SGOT:"10–40 U/L",
+  Total_Proteins:"6.0–8.3 g/dL", Albumin:"3.5–5.0 g/dL", AG_Ratio:"1.0–2.5",
+};
+
+function computeAbnormal(features) {
+  if (!features) return [];
+  return Object.keys(RANGES).map(k => {
+    const v = parseFloat(features[k]);
+    if (isNaN(v)) return null;
+    return { key:k, name:k.replace(/_/g," "), value:v, status:RANGES[k](v), reference:RANGE_LABELS[k] };
+  }).filter(Boolean);
+}
+
+function renderReport(res) {
+  document.getElementById("no-result").classList.add("hidden");
+  document.getElementById("report-panel").classList.remove("hidden");
+
+  const rl    = res.risk_level;
+  const color = rl==="Low"?"#22c55e":rl==="Medium"?"#f59e0b":"#ef4444";
+  const bg    = rl==="Low"?"rgba(34,197,94,.08)":rl==="Medium"?"rgba(245,158,11,.08)":"rgba(239,68,68,.08)";
+
+  // Banner
+  const banner = document.getElementById("risk-banner");
+  banner.style.background = bg; banner.style.borderLeft = `6px solid ${color}`;
+  document.getElementById("rp-verdict").textContent = res.prediction===1?"🔴 Liver Disease Detected":"✅ No Disease Detected";
+  document.getElementById("rp-verdict").style.color = color;
+  document.getElementById("rp-prob").textContent  = res.probability.toFixed(1)+"%";
+  document.getElementById("rp-prob").style.color  = color;
+  document.getElementById("rp-rl").textContent    = rl;
+  document.getElementById("rp-rl").style.color    = color;
+  const hs = res.health_score;
+  document.getElementById("rp-hs").textContent    = (hs?.score||0)+"/100";
+  document.getElementById("rp-hs").style.color    = hs?.color||color;
+
+  // Patient info
+  const feat = res._features || res.features || {};
+  const ts   = res._timestamp || "—";
+  const pid  = res._patient_id || feat.patient_id || "—";
+  document.getElementById("rp-patient").innerHTML = `
+    <div class="kv-row"><span class="kv-key">Patient ID</span><span class="kv-val">${pid}</span></div>
+    <div class="kv-row"><span class="kv-key">Age</span><span class="kv-val">${feat.Age||"—"} years</span></div>
+    <div class="kv-row"><span class="kv-key">Gender</span><span class="kv-val">${feat.Gender||"—"}</span></div>
+    <div class="kv-row"><span class="kv-key">Report Date</span><span class="kv-val">${ts}</span></div>`;
+
+  // Biomarkers
+  const abnormal = res.abnormal_values?.length ? res.abnormal_values : computeAbnormal(feat);
+  const bmBody = document.getElementById("rp-bm-body");
+  bmBody.innerHTML = "";
+  abnormal.forEach(b => {
+    const cls  = b.status==="normal"?"status-normal":b.status==="high"?"status-high":"status-low-val";
+    const icon = b.status==="normal"?"✅":b.status==="high"?"🔺":"🔻";
+    bmBody.innerHTML += `<tr>
+      <td><strong>${b.name}</strong></td>
+      <td>${b.value} ${b.unit||""}</td>
+      <td style="color:var(--text2)">${b.reference||RANGE_LABELS[b.key]||"—"}</td>
+      <td><span class="status-pill ${cls}">${icon} ${b.status}</span></td>
+    </tr>`;
+  });
+
+  // SHAP
+  const shap = res.shap||[];
+  const shapList = document.getElementById("rp-shap-list");
+  shapList.innerHTML = "";
+  if (shap.length) {
+    shap.slice(0,8).forEach((s,i) => {
+      const c = s.shap_value>=0?"#ef4444":"#22c55e";
+      const d = s.shap_value>=0?"↑ Increases risk":"↓ Reduces risk";
+      shapList.innerHTML += `<div style="display:flex;justify-content:space-between;align-items:center;
+        padding:.5rem .75rem;background:var(--bg3);border-radius:6px;margin-bottom:.4rem;font-size:.84rem;">
+        <span style="font-weight:600">${i+1}. ${s.feature}</span>
+        <span style="color:${c};font-weight:700">${d} &nbsp; ${s.shap_value>=0?"+":""}${s.shap_value.toFixed(4)}</span>
+      </div>`;
+    });
+  } else { shapList.innerHTML = "<p style='color:var(--text3);font-size:.84rem'>No SHAP data available.</p>"; }
+
+  // Conditions
+  const cond = document.getElementById("rp-conditions");
+  cond.innerHTML = "";
+  (res.condition_hints||[]).forEach(h => {
+    cond.innerHTML += `<div style="background:var(--bg3);border-radius:8px;padding:.85rem 1rem;margin-bottom:.5rem;">
+      <strong>${h.icon} ${h.condition}</strong> <span style="color:var(--purple);font-size:.75rem;margin-left:.5rem">Confidence: ${h.confidence}</span>
+      <p style="font-size:.82rem;color:var(--text2);margin-top:.3rem">${h.detail}</p>
+    </div>`;
+  });
+  if (!res.condition_hints?.length) cond.innerHTML = "<p style='color:var(--text3);font-size:.84rem'>Run a fresh prediction to see condition hints.</p>";
+
+  // Recs
+  const recs = document.getElementById("rp-recs");
+  recs.innerHTML = "";
+  const tips = res.recommendations?.lifestyle || [
+    "Maintain a plant-rich, low-fat diet. Minimize processed foods.",
+    "Avoid or strictly limit alcohol consumption.",
+    "Drink 8–10 glasses of water daily.",
+    "Exercise moderately for 30 min, 5 days/week.",
+    "Schedule follow-up liver function tests every 3–6 months.",
+  ];
+  tips.forEach(t => recs.innerHTML += `<div style="padding:.45rem 0;border-bottom:1px solid var(--border);font-size:.85rem">• ${t}</div>`);
+
+  // PDF button
+  document.getElementById("btn-download").onclick = () => {
+    if (currentRecordId) {
+      window.location.href = `/api/report/${currentRecordId}`;
+    } else { showToast("Save a prediction first to download PDF","error"); }
+  };
+}
+
+init();
+</script>
+</body>
+</html>

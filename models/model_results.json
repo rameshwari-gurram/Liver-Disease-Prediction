@@ -1,0 +1,99 @@
+{
+  "LightGBM (Tuned)": {
+    "accuracy": 0.7265,
+    "precision": 0.7802,
+    "recall": 0.8554,
+    "f1": 0.8161,
+    "roc_auc": 0.8062,
+    "tn": 14,
+    "fp": 20,
+    "fn": 12,
+    "tp": 71,
+    "cv_auc": 0.9103,
+    "cv_std": 0.0258
+  },
+  "XGBoost": {
+    "accuracy": 0.7692,
+    "precision": 0.8043,
+    "recall": 0.8916,
+    "f1": 0.8457,
+    "roc_auc": 0.8441,
+    "tn": 16,
+    "fp": 18,
+    "fn": 9,
+    "tp": 74,
+    "cv_auc": 0.9029
+  },
+  "Random Forest": {
+    "accuracy": 0.7521,
+    "precision": 0.8553,
+    "recall": 0.7831,
+    "f1": 0.8176,
+    "roc_auc": 0.8469,
+    "tn": 23,
+    "fp": 11,
+    "fn": 18,
+    "tp": 65,
+    "cv_auc": 0.8845
+  },
+  "Gradient Boosting": {
+    "accuracy": 0.7778,
+    "precision": 0.8132,
+    "recall": 0.8916,
+    "f1": 0.8506,
+    "roc_auc": 0.8228,
+    "tn": 17,
+    "fp": 17,
+    "fn": 9,
+    "tp": 74,
+    "cv_auc": 0.9105
+  },
+  "SVM": {
+    "accuracy": 0.7009,
+    "precision": 0.9615,
+    "recall": 0.6024,
+    "f1": 0.7407,
+    "roc_auc": 0.8584,
+    "tn": 32,
+    "fp": 2,
+    "fn": 33,
+    "tp": 50,
+    "cv_auc": 0.7636
+  },
+  "Logistic Regression": {
+    "accuracy": 0.7607,
+    "precision": 0.9104,
+    "recall": 0.7349,
+    "f1": 0.8133,
+    "roc_auc": 0.8455,
+    "tn": 28,
+    "fp": 6,
+    "fn": 22,
+    "tp": 61,
+    "cv_auc": 0.7794
+  },
+  "Stacking Ensemble": {
+    "accuracy": 0.735,
+    "precision": 0.7766,
+    "recall": 0.8795,
+    "f1": 0.8249,
+    "roc_auc": 0.8377,
+    "tn": 13,
+    "fp": 21,
+    "fn": 10,
+    "tp": 73,
+    "cv_auc": 0.9107
+  },
+  "Voting Classifier": {
+    "accuracy": 0.7521,
+    "precision": 0.7935,
+    "recall": 0.8795,
+    "f1": 0.8343,
+    "roc_auc": 0.8342,
+    "tn": 15,
+    "fp": 19,
+    "fn": 10,
+    "tp": 73,
+    "cv_auc": 0.9123
+  }
+}

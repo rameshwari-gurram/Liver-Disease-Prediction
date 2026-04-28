@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>History — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .compare-panel{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:1.25rem;margin-top:1.25rem;}
+    .compare-grid{display:grid;grid-template-columns:1fr auto 1fr;gap:1rem;align-items:start;}
+    .vs-badge{display:flex;align-items:center;justify-content:center;font-size:1.1rem;font-weight:900;color:var(--text3);padding-top:2rem;}
+    .delta-badge{display:inline-block;padding:.15rem .5rem;border-radius:8px;font-size:.75rem;font-weight:700;margin-left:.4rem;}
+    .delta-up{background:rgba(239,68,68,.15);color:#ef4444;}
+    .delta-down{background:rgba(34,197,94,.15);color:#22c55e;}
+    .delta-same{background:rgba(107,114,128,.15);color:#6b7280;}
+    .toolbar{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem;}
+    .filter-input{flex:1;min-width:200px;}
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>🕓 Prediction History</h1>
+      <p>All stored predictions with timestamps — compare records and track trends</p>
+    </div>
+
+    <div class="toolbar">
+      <input class="form-input filter-input" id="search-input" placeholder="🔍 Filter by Patient ID…"/>
+      <select class="form-input" id="risk-filter" style="max-width:160px;">
+        <option value="">All Risk Levels</option>
+        <option value="Low">Low</option>
+        <option value="Medium">Medium</option>
+        <option value="High">High</option>
+      </select>
+      <button class="btn btn-secondary" onclick="loadHistory()">↺ Refresh</button>
+      <button class="btn btn-danger btn-sm" onclick="exportCSV()">⬇ Export CSV</button>
+    </div>
+
+    <!-- Summary stats -->
+    <div class="grid-4" id="hist-stats" style="margin-bottom:1.25rem;"></div>
+
+    <!-- History table -->
+    <div class="card">
+      <div class="card-header">📋 Prediction Records <span id="rec-count" style="color:var(--text3);font-size:.8rem;font-weight:400;margin-left:.5rem"></span></div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>ID</th><th>Timestamp</th><th>Patient</th><th>Age</th><th>Gender</th>
+          <th>Risk</th><th>Probability</th><th>Result</th><th>Score</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="hist-tbody"></tbody>
+        </table>
+      </div>
+      <div id="hist-empty" class="empty-state hidden">
+        <div class="empty-icon">🕓</div><p>No records found</p>
+      </div>
+    </div>
+
+    <!-- Comparison panel -->
+    <div id="compare-panel" class="compare-panel hidden">
+      <div class="card-header">⚖️ Record Comparison</div>
+      <div class="compare-grid">
+        <div id="cmp-left"></div>
+        <div class="vs-badge">VS</div>
+        <div id="cmp-right"></div>
+      </div>
+      <div id="cmp-delta" style="margin-top:1rem;padding:1rem;background:var(--bg2);border-radius:8px;"></div>
+    </div>
+
+    <!-- Trend panel -->
+    <div class="card mt-3" id="trend-card" style="display:none">
+      <div class="card-header">📈 Risk Trend — <span id="trend-pid-lbl"></span></div>
+      <canvas id="trend-chart" height="200"></canvas>
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+renderNav("nav");
+let allRecords=[], selected=[], trendChart=null;
+
+async function loadHistory() {
+  try {
+    allRecords = await apiGet("/api/history?limit=200");
+    renderTable();
+    renderStats();
+  } catch(e) { showToast("Failed to load history","error"); }
+}
+
+function renderStats() {
+  const total  = allRecords.length;
+  const low    = allRecords.filter(r=>r.risk_level==="Low").length;
+  const medium = allRecords.filter(r=>r.risk_level==="Medium").length;
+  const high   = allRecords.filter(r=>r.risk_level==="High").length;
+  document.getElementById("hist-stats").innerHTML = `
+    <div class="stat-card"><div class="stat-val">${total}</div><div class="stat-lbl">Total Records</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:#22c55e">${low}</div><div class="stat-lbl">Low Risk</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:#f59e0b">${medium}</div><div class="stat-lbl">Medium Risk</div></div>
+    <div class="stat-card"><div class="stat-val" style="color:#ef4444">${high}</div><div class="stat-lbl">High Risk</div></div>`;
+}
+
+function renderTable() {
+  const search = document.getElementById("search-input").value.toLowerCase();
+  const riskF  = document.getElementById("risk-filter").value;
+  const filtered = allRecords.filter(r =>
+    (!search || (r.patient_id||"").toLowerCase().includes(search)) &&
+    (!riskF  || r.risk_level===riskF)
+  );
+  document.getElementById("rec-count").textContent = `(${filtered.length} records)`;
+  const tbody = document.getElementById("hist-tbody");
+  tbody.innerHTML = "";
+  if (!filtered.length) { document.getElementById("hist-empty").classList.remove("hidden"); return; }
+  document.getElementById("hist-empty").classList.add("hidden");
+  filtered.forEach(r => {
+    const rl   = r.risk_level||"—";
+    const pred = r.prediction===1?'<span class="badge badge-disease">Disease</span>':'<span class="badge badge-healthy">Healthy</span>';
+    const tr   = document.createElement("tr");
+    tr.innerHTML = `
+      <td>#${r.id}</td><td style="font-size:.78rem">${r.timestamp}</td>
+      <td><strong>${r.patient_id||"—"}</strong></td>
+      <td>${r.age||"—"}</td><td>${r.gender||"—"}</td>
+      <td><span class="badge badge-${rl.toLowerCase()}">${rl}</span></td>
+      <td style="font-weight:700">${r.probability.toFixed(1)}%</td>
+      <td>${pred}</td>
+      <td>${r.health_score?r.health_score.toFixed(0)+"pts":"—"}</td>
+      <td style="display:flex;gap:.3rem;flex-wrap:wrap;">
+        <button class="btn btn-secondary btn-sm" onclick="selectForCompare(${r.id})">Compare</button>
+        <a href="/api/report/${r.id}" class="btn btn-secondary btn-sm">PDF</a>
+        <button class="btn btn-secondary btn-sm" onclick="loadTrend('${r.patient_id}')">Trend</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+async function selectForCompare(id) {
+  try {
+    const rec = await apiGet(`/api/history/${id}`);
+    selected.push(rec);
+    if (selected.length>2) selected.shift();
+    if (selected.length===2) renderComparison();
+    else showToast("Select one more record to compare","info");
+  } catch(e) { showToast(e.message,"error"); }
+}
+
+function renderComparison() {
+  const [a,b] = selected;
+  document.getElementById("compare-panel").classList.remove("hidden");
+  const renderCard = (r) => `
+    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:1rem;">
+      <div style="font-weight:800;font-size:1rem;margin-bottom:.75rem;">Record #${r.id}</div>
+      <div style="font-size:.82rem;color:var(--text2);margin-bottom:.5rem">${r.timestamp}</div>
+      <div style="font-size:.85rem;margin-bottom:.35rem"><b>Patient:</b> ${r.patient_id}</div>
+      <div style="font-size:.85rem;margin-bottom:.35rem"><b>Risk:</b> <span class="badge badge-${(r.risk_level||"").toLowerCase()}">${r.risk_level}</span></div>
+      <div style="font-size:.85rem;margin-bottom:.35rem"><b>Probability:</b> ${r.probability.toFixed(1)}%</div>
+      <div style="font-size:.85rem"><b>Health Score:</b> ${r.health_score?.toFixed(0)||"—"}/100</div>
+    </div>`;
+  document.getElementById("cmp-left").innerHTML  = renderCard(a);
+  document.getElementById("cmp-right").innerHTML = renderCard(b);
+
+  const dProb  = b.probability  - a.probability;
+  const dScore = (b.health_score||0) - (a.health_score||0);
+  const probCls  = dProb>0?"delta-up":dProb<0?"delta-down":"delta-same";
+  const scoreCls = dScore<0?"delta-up":dScore>0?"delta-down":"delta-same";
+  document.getElementById("cmp-delta").innerHTML = `
+    <div style="font-weight:700;margin-bottom:.6rem;">Δ Changes from Record #${a.id} → #${b.id}</div>
+    <div style="font-size:.88rem;margin-bottom:.4rem;">
+      Risk Probability: <span class="delta-badge ${probCls}">${dProb>0?"+":""}${dProb.toFixed(1)}%</span>
+      &nbsp; ${dProb>0?"⚠️ Risk increased":"✅ Risk decreased"}
+    </div>
+    <div style="font-size:.88rem;">
+      Health Score: <span class="delta-badge ${scoreCls}">${dScore>0?"+":""}${dScore.toFixed(1)}</span>
+      &nbsp; ${dScore>0?"✅ Score improved":"⚠️ Score declined"}
+    </div>`;
+  document.getElementById("compare-panel").scrollIntoView({behavior:"smooth"});
+}
+
+async function loadTrend(pid) {
+  if (!pid || pid==="unknown") { showToast("No patient ID for this record","error"); return; }
+  try {
+    const data = await apiGet(`/api/trend/${encodeURIComponent(pid)}`);
+    if (data.length<2) { showToast("Need ≥2 records for trend","info"); return; }
+    document.getElementById("trend-card").style.display="block";
+    document.getElementById("trend-pid-lbl").textContent = pid;
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(document.getElementById("trend-chart"),{
+      type:"line",
+      data:{ labels:data.map(t=>t.timestamp.slice(0,16)),
+        datasets:[
+          {label:"Risk %",data:data.map(t=>t.probability),borderColor:"#ef4444",
+           backgroundColor:"rgba(239,68,68,.1)",borderWidth:2,fill:true,tension:.3,pointRadius:5},
+          {label:"Health Score",data:data.map(t=>t.health_score),borderColor:"#22c55e",
+           backgroundColor:"rgba(34,197,94,.05)",borderWidth:2,fill:false,tension:.3,pointRadius:5},
+        ]},
+      options:{ plugins:{legend:{labels:{color:"#e2e8f0"}}},
+        scales:{ x:{ticks:{color:"#7fa3c4",maxRotation:30},grid:{color:"#1e3a5f"}},
+                 y:{min:0,max:100,ticks:{color:"#7fa3c4"},grid:{color:"#1e3a5f"}} } }
+    });
+    document.getElementById("trend-card").scrollIntoView({behavior:"smooth"});
+  } catch(e) { showToast(e.message,"error"); }
+}
+
+function exportCSV() {
+  const rows=[["ID","Timestamp","Patient","Age","Gender","Risk","Probability%","Prediction","HealthScore"]];
+  allRecords.forEach(r=>rows.push([r.id,r.timestamp,r.patient_id,r.age,r.gender,
+    r.risk_level,r.probability.toFixed(1),r.prediction===1?"Disease":"Healthy",r.health_score?.toFixed(0)||""]));
+  const csv=rows.map(r=>r.join(",")).join("\n");
+  const a=document.createElement("a");
+  a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);
+  a.download="liver_history.csv"; a.click();
+}
+
+document.getElementById("search-input").addEventListener("input",renderTable);
+document.getElementById("risk-filter").addEventListener("change",renderTable);
+
+loadHistory();
+</script>
+</body>
+</html>

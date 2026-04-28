@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Prediction — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .form-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:1.25rem; }
+    .input-row { display:grid; grid-template-columns:1fr auto; gap:.5rem; align-items:end; }
+    .section-badge { display:inline-flex;align-items:center;gap:.4rem;background:var(--bg3);
+      border:1px solid var(--border);border-radius:20px;padding:.3rem .85rem;
+      font-size:.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;
+      letter-spacing:.07em;margin-bottom:1.2rem; }
+    /* Score ring */
+    .ring-wrap { position:relative;width:140px;height:140px;flex-shrink:0; }
+    .ring-wrap svg { width:100%;height:100%;transform:rotate(-90deg); }
+    .ring-bg  { fill:none;stroke:var(--bg3);stroke-width:11; }
+    .ring-fg  { fill:none;stroke-width:11;stroke-linecap:round;
+                stroke-dasharray:327;stroke-dashoffset:327;transition:all 1.4s ease; }
+    .ring-txt { position:absolute;inset:0;display:flex;flex-direction:column;
+                align-items:center;justify-content:center; }
+    .ring-pct { font-size:1.8rem;font-weight:900; }
+    .ring-lbl { font-size:.65rem;color:var(--text2);font-weight:600;
+                text-transform:uppercase;letter-spacing:.05em; }
+    /* Risk bar */
+    .risk-bar { display:flex;border-radius:30px;overflow:hidden;height:38px;
+                border:1px solid var(--border); margin-top:.75rem; }
+    .rz { flex:1;display:flex;flex-direction:column;align-items:center;
+          justify-content:center;font-size:.7rem;font-weight:700;
+          color:rgba(255,255,255,.85); }
+    .rz.low    { background:rgba(34,197,94,.2); }
+    .rz.medium { background:rgba(245,158,11,.2); }
+    .rz.high   { background:rgba(239,68,68,.2); }
+    .risk-marker { position:absolute;top:50%;transform:translateY(-50%);
+                   width:3px;height:130%;background:#fff;border-radius:4px;
+                   box-shadow:0 0 8px rgba(255,255,255,.8);transition:left 1.4s ease; }
+    .risk-bar-wrap { position:relative;margin-top:.5rem; }
+    /* Biomarker status */
+    .bm-status { display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem; }
+    .bm-chip { font-size:.72rem;padding:.2rem .55rem;border-radius:10px;font-weight:600; }
+    .bm-chip.normal   { background:rgba(34,197,94,.15);color:var(--low); }
+    .bm-chip.high     { background:rgba(239,68,68,.15);color:var(--high); }
+    .bm-chip.low-val  { background:rgba(245,158,11,.15);color:var(--medium); }
+    /* Condition cards */
+    .condition-card { background:var(--bg3);border:1px solid var(--border);
+                      border-radius:var(--radius-sm);padding:.9rem 1.1rem;margin-bottom:.6rem; }
+    .condition-card h4 { font-size:.88rem;font-weight:700;margin-bottom:.25rem; }
+    .condition-card p  { font-size:.8rem;color:var(--text2);line-height:1.5; }
+    .conf-badge { font-size:.7rem;color:var(--purple);font-weight:600;margin-left:.5rem; }
+    /* Demo selector */
+    .demo-wrap { background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);
+                 padding:1rem;margin-bottom:1.5rem; }
+    .demo-title { font-size:.82rem;font-weight:700;color:var(--text2);margin-bottom:.6rem; }
+    .demo-btns  { display:flex;gap:.5rem;flex-wrap:wrap; }
+    .demo-btn   { padding:.3rem .75rem;border-radius:20px;font-size:.75rem;font-weight:600;
+                  border:1px solid var(--border2);background:transparent;color:var(--text2);
+                  cursor:pointer;transition:all .2s; }
+    .demo-btn:hover { border-color:var(--primary);color:var(--primary-l); }
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>Patient Risk Assessment</h1>
+      <p>Enter clinical biomarker values to predict liver disease risk with AI-powered analysis</p>
+    </div>
+
+    <!-- Demo Patients -->
+    <div class="demo-wrap">
+      <div class="demo-title">📋 Quick Load Demo Patient:</div>
+      <div class="demo-btns">
+        <button class="demo-btn" onclick="loadDemo('high')">🔴 High Risk Patient</button>
+        <button class="demo-btn" onclick="loadDemo('medium')">🟡 Medium Risk Patient</button>
+        <button class="demo-btn" onclick="loadDemo('low')">🟢 Low Risk Patient</button>
+      </div>
+    </div>
+
+    <form id="pred-form">
+      <div class="form-grid">
+
+        <!-- Demographics -->
+        <div class="card">
+          <div class="card-header">👤 Demographics</div>
+          <div class="form-group">
+            <label class="form-label">Patient ID <span style="color:var(--text3);font-weight:400">(optional)</span></label>
+            <input class="form-input" id="f-pid" placeholder="e.g. PAT-2024-001"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Age <span class="unit-badge">years</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Patient age in years. Risk increases with age, especially after 50.</div>
+            </div>
+            <input class="form-input" id="f-age" type="number" min="1" max="120" placeholder="45"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Gender</label>
+            <select class="form-input" id="f-gender">
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Bilirubin -->
+        <div class="card">
+          <div class="card-header">🟡 Bilirubin Markers</div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Total Bilirubin <span class="unit-badge">mg/dL</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 0.2–1.2 mg/dL. High levels cause jaundice (yellowing).</div>
+            </div>
+            <input class="form-input" id="f-tbil" type="number" step="0.1" min="0" placeholder="0.9"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Direct Bilirubin <span class="unit-badge">mg/dL</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 0–0.3 mg/dL. Elevated in bile duct obstruction.</div>
+            </div>
+            <input class="form-input" id="f-dbil" type="number" step="0.1" min="0" placeholder="0.2"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Alkaline Phosphatase <span class="unit-badge">U/L</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 44–147 U/L. Elevated in bile duct or bone disease.</div>
+            </div>
+            <input class="form-input" id="f-alp" type="number" min="0" placeholder="187"/>
+          </div>
+        </div>
+
+        <!-- Enzymes -->
+        <div class="card">
+          <div class="card-header">🔴 Liver Enzymes</div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">SGPT / ALT <span class="unit-badge">U/L</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 7–56 U/L. Most specific marker for liver cell damage.</div>
+            </div>
+            <input class="form-input" id="f-sgpt" type="number" min="0" placeholder="23"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">SGOT / AST <span class="unit-badge">U/L</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 10–40 U/L. AST/ALT ratio helps identify cause of liver damage.</div>
+            </div>
+            <input class="form-input" id="f-sgot" type="number" min="0" placeholder="32"/>
+          </div>
+        </div>
+
+        <!-- Proteins -->
+        <div class="card">
+          <div class="card-header">🥗 Protein Markers</div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Total Proteins <span class="unit-badge">g/dL</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 6.0–8.3 g/dL. Low levels indicate liver or kidney disease.</div>
+            </div>
+            <input class="form-input" id="f-tp" type="number" step="0.1" min="0" placeholder="6.8"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">Albumin <span class="unit-badge">g/dL</span></label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 3.5–5.0 g/dL. Low albumin = reduced liver synthesis.</div>
+            </div>
+            <input class="form-input" id="f-alb" type="number" step="0.1" min="0" placeholder="3.3"/>
+          </div>
+          <div class="form-group">
+            <div class="tooltip-wrap">
+              <label class="form-label">A/G Ratio</label>
+              <span class="tooltip-icon">ⓘ</span>
+              <div class="tooltip-box">Normal: 1.0–2.5. Albumin-to-Globulin ratio. Low ratio = immune activation.</div>
+            </div>
+            <input class="form-input" id="f-agr" type="number" step="0.01" min="0" placeholder="0.90"/>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex gap-1 mt-3" style="flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-lg" id="btn-predict">🔬 Predict Risk</button>
+        <button type="button" class="btn btn-secondary" id="btn-clear">✕ Clear Form</button>
+      </div>
+    </form>
+
+    <!-- Result Panel -->
+    <div id="result-panel" class="hidden mt-3">
+      <div class="card">
+        <div class="card-header">📊 Prediction Result</div>
+        <div class="flex gap-2" style="flex-wrap:wrap;align-items:center;">
+          <!-- Ring -->
+          <div class="ring-wrap">
+            <svg viewBox="0 0 110 110">
+              <circle class="ring-bg" cx="55" cy="55" r="47"/>
+              <circle class="ring-fg" id="ring-fg" cx="55" cy="55" r="47"/>
+            </svg>
+            <div class="ring-txt">
+              <div class="ring-pct" id="ring-pct">0%</div>
+              <div class="ring-lbl" id="ring-lbl">—</div>
+            </div>
+          </div>
+          <!-- Meta -->
+          <div style="flex:1;min-width:220px;">
+            <div id="result-verdict" style="font-size:1.3rem;font-weight:800;margin-bottom:.5rem;"></div>
+            <div id="result-msg" style="color:var(--text2);font-size:.9rem;line-height:1.6;max-width:450px;margin-bottom:.75rem;"></div>
+            <div class="flex gap-1" style="flex-wrap:wrap;">
+              <a href="insights.html" class="btn btn-secondary btn-sm">💡 View SHAP</a>
+              <a href="recommendations.html" class="btn btn-secondary btn-sm">💊 Recommendations</a>
+              <a href="report.html" class="btn btn-secondary btn-sm">📄 Download Report</a>
+              <a href="early-warning.html" class="btn btn-secondary btn-sm">⚠️ Early Warning</a>
+            </div>
+          </div>
+          <!-- Health Score -->
+          <div class="stat-card" style="min-width:130px;text-align:center;">
+            <div class="stat-val" id="hs-val">—</div>
+            <div class="stat-lbl">Health Score</div>
+            <div id="hs-grade" style="font-size:.85rem;margin-top:.25rem;font-weight:700;"></div>
+          </div>
+        </div>
+        <!-- Risk bar -->
+        <div class="risk-bar-wrap mt-2">
+          <div class="risk-bar">
+            <div class="rz low">Low<br/><small>0–30%</small></div>
+            <div class="rz medium">Medium<br/><small>30–70%</small></div>
+            <div class="rz high">High<br/><small>70–100%</small></div>
+            <div class="risk-marker" id="risk-marker"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Biomarker Status -->
+      <div class="card mt-2">
+        <div class="card-header">🧪 Biomarker Status</div>
+        <div id="bm-grid" class="bm-status"></div>
+      </div>
+
+      <!-- Condition Hints -->
+      <div class="card mt-2">
+        <div class="card-header">🩺 Doctor-Oriented Condition Hints</div>
+        <div id="condition-hints"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
+renderNav("nav");
+
+const DEMOS = {
+  high:   {Age:52,Gender:"Male",Total_Bilirubin:4.1,Direct_Bilirubin:2.3,Alkaline_Phosphatase:520,SGPT:142,SGOT:118,Total_Proteins:5.6,Albumin:2.4,AG_Ratio:0.72,patient_id:"DEMO-HIGH"},
+  medium: {Age:45,Gender:"Female",Total_Bilirubin:1.9,Direct_Bilirubin:0.7,Alkaline_Phosphatase:198,SGPT:68,SGOT:52,Total_Proteins:6.1,Albumin:3.2,AG_Ratio:0.87,patient_id:"DEMO-MED"},
+  low:    {Age:32,Gender:"Male",Total_Bilirubin:0.6,Direct_Bilirubin:0.1,Alkaline_Phosphatase:95,SGPT:22,SGOT:18,Total_Proteins:7.1,Albumin:4.2,AG_Ratio:1.45,patient_id:"DEMO-LOW"},
+};
+
+function loadDemo(type) {
+  const d = DEMOS[type];
+  document.getElementById("f-pid").value   = d.patient_id;
+  document.getElementById("f-age").value   = d.Age;
+  document.getElementById("f-gender").value= d.Gender;
+  document.getElementById("f-tbil").value  = d.Total_Bilirubin;
+  document.getElementById("f-dbil").value  = d.Direct_Bilirubin;
+  document.getElementById("f-alp").value   = d.Alkaline_Phosphatase;
+  document.getElementById("f-sgpt").value  = d.SGPT;
+  document.getElementById("f-sgot").value  = d.SGOT;
+  document.getElementById("f-tp").value    = d.Total_Proteins;
+  document.getElementById("f-alb").value   = d.Albumin;
+  document.getElementById("f-agr").value   = d.AG_Ratio;
+  showToast(`${type} risk demo patient loaded`, "info");
+}
+
+document.getElementById("btn-clear").addEventListener("click", () => {
+  ["f-pid","f-age","f-tbil","f-dbil","f-alp","f-sgpt","f-sgot","f-tp","f-alb","f-agr"]
+    .forEach(id => document.getElementById(id).value = "");
+  document.getElementById("f-gender").value = "Male";
+  document.getElementById("result-panel").classList.add("hidden");
+});
+
+document.getElementById("btn-predict").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-predict");
+  const payload = {
+    patient_id: document.getElementById("f-pid").value || "unknown",
+    Age: parseFloat(document.getElementById("f-age").value),
+    Gender: document.getElementById("f-gender").value,
+    Total_Bilirubin:      parseFloat(document.getElementById("f-tbil").value),
+    Direct_Bilirubin:     parseFloat(document.getElementById("f-dbil").value),
+    Alkaline_Phosphatase: parseFloat(document.getElementById("f-alp").value),
+    SGPT:   parseFloat(document.getElementById("f-sgpt").value),
+    SGOT:   parseFloat(document.getElementById("f-sgot").value),
+    Total_Proteins: parseFloat(document.getElementById("f-tp").value),
+    Albumin:        parseFloat(document.getElementById("f-alb").value),
+    AG_Ratio:       parseFloat(document.getElementById("f-agr").value),
+  };
+  const required = ["Age","Total_Bilirubin","Direct_Bilirubin","Alkaline_Phosphatase","SGPT","SGOT","Total_Proteins","Albumin","AG_Ratio"];
+  if (required.some(k => isNaN(payload[k]))) { showToast("Fill all numeric fields","error"); return; }
+
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Predicting…';
+  try {
+    const res = await apiPost("/api/predict", payload);
+    saveLastResult(res);
+    renderResult(res);
+    showToast(`Saved as record #${res.record_id}`, "success");
+  } catch(e) { showToast(e.message, "error"); }
+  finally { btn.disabled=false; btn.innerHTML="🔬 Predict Risk"; }
+});
+
+function renderResult(res) {
+  document.getElementById("result-panel").classList.remove("hidden");
+  const pct = res.probability, rl = res.risk_level;
+  const C = 295.3; // 2*pi*47
+  const offset = C * (1 - pct/100);
+  const fg = document.getElementById("ring-fg");
+  fg.style.strokeDashoffset = offset;
+  fg.style.stroke = rl==="Low"?"#22c55e":rl==="Medium"?"#f59e0b":"#ef4444";
+  document.getElementById("ring-pct").textContent = pct.toFixed(1)+"%";
+  document.getElementById("ring-pct").style.color = fg.style.stroke;
+  document.getElementById("ring-lbl").textContent = rl+" Risk";
+  document.getElementById("result-verdict").textContent = res.prediction===1?"🔴 Liver Disease Detected":"✅ No Disease Detected";
+  document.getElementById("result-verdict").style.color = res.prediction===1?"#ef4444":"#22c55e";
+  document.getElementById("result-msg").textContent = rl==="Low"
+    ? "Unlikely to have liver disease. Maintain healthy lifestyle and retest annually."
+    : rl==="Medium" ? "Moderate risk detected. Consult a physician within 2–4 weeks."
+    : "High likelihood of liver disease. Seek immediate medical evaluation.";
+  document.getElementById("risk-marker").style.left = `calc(${pct}% - 1.5px)`;
+
+  // Health score
+  const hs = res.health_score;
+  document.getElementById("hs-val").textContent = hs.score+"/100";
+  document.getElementById("hs-val").style.color = hs.color;
+  document.getElementById("hs-grade").textContent = `Grade ${hs.grade} — ${hs.label}`;
+  document.getElementById("hs-grade").style.color = hs.color;
+
+  // Biomarker chips
+  const bmg = document.getElementById("bm-grid");
+  bmg.innerHTML = "";
+  (res.abnormal_values||[]).forEach(b => {
+    const cls = b.status==="normal"?"normal":b.status==="high"?"high":"low-val";
+    const icon = b.status==="normal"?"✅":b.status==="high"?"🔺":"🔻";
+    bmg.innerHTML += `<span class="bm-chip ${cls}">${icon} ${b.name}: ${b.value} ${b.unit}</span>`;
+  });
+
+  // Condition hints
+  const ch = document.getElementById("condition-hints");
+  ch.innerHTML = "";
+  (res.condition_hints||[]).forEach(h => {
+    ch.innerHTML += `<div class="condition-card">
+      <h4>${h.icon} ${h.condition} <span class="conf-badge">Confidence: ${h.confidence}</span></h4>
+      <p>${h.detail}</p>
+    </div>`;
+  });
+
+  document.getElementById("result-panel").scrollIntoView({behavior:"smooth"});
+  // After getting prediction response
+saveLastResult(res);  // This saves to sessionStorage
+}
+</script>
+</body>
+</html>

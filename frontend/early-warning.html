@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Early Warning — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .timeline-bar{position:relative;height:10px;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);
+      border-radius:10px;margin:1.5rem 0;}
+    .timeline-marker{position:absolute;top:50%;transform:translate(-50%,-50%);
+      width:20px;height:20px;border-radius:50%;border:3px solid var(--bg2);
+      box-shadow:0 0 10px rgba(255,255,255,.3);transition:left 1s ease;}
+    .urgency-badge{display:inline-block;padding:.45rem 1.2rem;border-radius:20px;
+      font-size:.88rem;font-weight:700;margin-bottom:1rem;}
+    .warn-card{background:var(--bg3);border:1px solid var(--border);border-left:4px solid var(--medium);
+      border-radius:var(--radius-sm);padding:1rem 1.2rem;margin-bottom:.75rem;}
+    .warn-card h4{font-size:.92rem;font-weight:700;margin-bottom:.35rem;color:var(--medium);}
+    .warn-card p{font-size:.83rem;color:var(--text2);line-height:1.55;}
+    .warn-action{font-size:.8rem;color:var(--primary-l);margin-top:.35rem;font-style:italic;}
+    .risk-timeline{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1rem;margin-top:1rem;}
+    .timeline-step{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);
+      padding:1rem;text-align:center;}
+    .timeline-step .icon{font-size:2rem;margin-bottom:.5rem;}
+    .timeline-step h4{font-size:.85rem;font-weight:700;margin-bottom:.25rem;}
+    .timeline-step p{font-size:.76rem;color:var(--text2);}
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>⚠️ Early Warning System</h1>
+      <p>Predicts your health trajectory — detect liver disease risk before it becomes serious</p>
+    </div>
+
+    <div id="no-result" class="empty-state">
+      <div class="empty-icon">⚠️</div>
+      <p><a href="predict.html">Run a prediction first</a> to see your early warning analysis.</p>
+    </div>
+
+    <div id="ew-content" class="hidden">
+
+      <!-- Status Card -->
+      <div class="card">
+        <div class="card-header">🎯 Risk Trajectory Assessment</div>
+        <div id="ew-timeline-text" style="font-size:1rem;font-weight:700;margin-bottom:.75rem;"></div>
+        <div id="urgency-badge"></div>
+        <div class="timeline-bar">
+          <div class="timeline-marker" id="tl-marker" style="background:#22c55e;left:10%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--text3);margin-top:-.5rem;">
+          <span>Low Risk</span><span>Medium Risk</span><span>High Risk</span>
+        </div>
+      </div>
+
+      <!-- Warning indicators -->
+      <div class="card mt-3">
+        <div class="card-header">🔍 Leading Warning Indicators</div>
+        <div id="warnings-list">
+          <p style="color:var(--text3);font-size:.85rem">No leading indicators detected.</p>
+        </div>
+      </div>
+
+      <!-- What-if scenario -->
+      <div class="card mt-3">
+        <div class="card-header">💭 6-Month Risk Projection</div>
+        <p style="font-size:.85rem;color:var(--text2);margin-bottom:1rem;">
+          Based on your current biomarker trajectory and risk level, here is what may happen in the next 6 months under different scenarios:
+        </p>
+        <div class="risk-timeline" id="scenario-grid"></div>
+      </div>
+
+      <!-- Action plan -->
+      <div class="card mt-3">
+        <div class="card-header">📋 Immediate Action Plan</div>
+        <div id="action-plan"></div>
+      </div>
+
+      <!-- Risk factors -->
+      <div class="card mt-3">
+        <div class="card-header">📊 Risk Factor Summary</div>
+        <div id="risk-factors" class="grid-2"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script>
+renderNav("nav");
+
+const SCENARIOS = {
+  Low: [
+    {icon:"😊",period:"1 Month",best:"Biomarkers remain stable",worst:"Minor fluctuations possible"},
+    {icon:"🙂",period:"3 Months",best:"Low risk maintained with lifestyle",worst:"Risk may rise slightly if habits worsen"},
+    {icon:"😐",period:"6 Months",best:"Excellent liver health maintained",worst:"Borderline elevation if unchecked"},
+  ],
+  Medium: [
+    {icon:"⚠️",period:"1 Month",best:"Enzymes stabilize with diet changes",worst:"SGPT/SGOT may continue rising"},
+    {icon:"🔶",period:"3 Months",best:"Risk reduces to Low with intervention",worst:"Condition may advance without action"},
+    {icon:"🔴",period:"6 Months",best:"Full recovery possible with medical help",worst:"Risk of chronic liver disease if untreated"},
+  ],
+  High: [
+    {icon:"🔴",period:"1 Month",best:"Stabilization with immediate medical care",worst:"Acute liver stress worsening"},
+    {icon:"🚨",period:"3 Months",best:"Improvement with treatment",worst:"Progression to fibrosis possible"},
+    {icon:"⚠️",period:"6 Months",best:"Management with specialist care",worst:"Cirrhosis risk if untreated"},
+  ],
+};
+
+const ACTION_PLANS = {
+  Low: [
+    "✅ Annual liver function test (LFT) is sufficient.",
+    "✅ Maintain current healthy diet and exercise routine.",
+    "✅ Limit alcohol to ≤1 unit/day.",
+    "✅ Monitor weight — aim for healthy BMI.",
+    "✅ No medication changes needed unless advised by doctor.",
+  ],
+  Medium: [
+    "⚠️ Schedule a doctor's appointment within 2–4 weeks.",
+    "⚠️ Get a full liver panel + ultrasound done.",
+    "⚠️ Eliminate alcohol completely.",
+    "⚠️ Start dietary modifications immediately (see Recommendations page).",
+    "⚠️ Repeat LFT in 6–8 weeks to track response.",
+    "⚠️ Discuss medication review with your physician.",
+  ],
+  High: [
+    "🚨 See a hepatologist or gastroenterologist IMMEDIATELY.",
+    "🚨 Request urgent liver ultrasound + biopsy if advised.",
+    "🚨 Strict zero alcohol — absolutely no exceptions.",
+    "🚨 Hospital-grade dietary plan required — consult dietitian.",
+    "🚨 Avoid all hepatotoxic substances (NSAIDs, paracetamol, herbal supplements).",
+    "🚨 Regular monitoring: LFT every 4 weeks.",
+    "🚨 Carry medical records and report any jaundice, dark urine, or abdominal pain immediately.",
+  ],
+};
+
+function init() {
+  const res = getLastResult();
+  if (!res) return;
+  document.getElementById("no-result").classList.add("hidden");
+  document.getElementById("ew-content").classList.remove("hidden");
+
+  const rl  = res.risk_level;
+  const ew  = res.early_warning || {};
+  const pct = res.probability;
+  const color= rl==="Low"?"#22c55e":rl==="Medium"?"#f59e0b":"#ef4444";
+
+  // Timeline
+  document.getElementById("ew-timeline-text").textContent = ew.timeline || "Assessment based on current biomarkers.";
+  document.getElementById("ew-timeline-text").style.color = color;
+
+  const badge = document.getElementById("urgency-badge");
+  const urg   = ew.urgency || "none";
+  const urgencyMap = {
+    none:"✅ No imminent warning", low:"🟡 Low-level warning",
+    medium:"🟠 Moderate concern", high:"🔴 High urgency", critical:"🚨 Critical — Act Now"
+  };
+  const urgColor = {none:"rgba(34,197,94,.15)",low:"rgba(245,158,11,.15)",medium:"rgba(245,158,11,.2)",
+                    high:"rgba(239,68,68,.2)",critical:"rgba(239,68,68,.25)"};
+  badge.textContent = urgencyMap[urg]||urgencyMap.none;
+  badge.style.background = urgColor[urg]||urgColor.none;
+  badge.style.color = color; badge.className = "urgency-badge";
+
+  // Timeline marker position
+  const markerPct = Math.min(Math.max(pct, 3), 97);
+  setTimeout(()=>{
+    const m = document.getElementById("tl-marker");
+    m.style.left = markerPct+"%";
+    m.style.background = color;
+  }, 300);
+
+  // Warnings list
+  const wl = document.getElementById("warnings-list");
+  wl.innerHTML = "";
+  const warns = ew.warnings||[];
+  if (warns.length) {
+    warns.forEach(w => {
+      wl.innerHTML += `<div class="warn-card">
+        <h4>⚡ ${w.indicator}</h4>
+        <p>${w.message}</p>
+        <div class="warn-action">👉 ${w.action}</div>
+      </div>`;
+    });
+  } else {
+    wl.innerHTML = `<div class="warn-card" style="border-left-color:#22c55e;">
+      <h4 style="color:#22c55e;">✅ No Leading Indicators Detected</h4>
+      <p>Your biomarker levels are not showing early warning signs. Continue monitoring every 6–12 months.</p>
+    </div>`;
+  }
+
+  // Scenarios
+  const sg = document.getElementById("scenario-grid");
+  sg.innerHTML = "";
+  (SCENARIOS[rl]||SCENARIOS.Low).forEach(s => {
+    sg.innerHTML += `<div class="timeline-step">
+      <div class="icon">${s.icon}</div>
+      <h4>${s.period}</h4>
+      <p style="color:#22c55e;font-size:.76rem;margin-bottom:.3rem">Best case: ${s.best}</p>
+      <p style="color:#ef4444;font-size:.76rem">Worst case: ${s.worst}</p>
+    </div>`;
+  });
+
+  // Action plan
+  const ap = document.getElementById("action-plan");
+  ap.innerHTML = "";
+  (ACTION_PLANS[rl]||ACTION_PLANS.Low).forEach(a => {
+    ap.innerHTML += `<div style="padding:.5rem .75rem;border-bottom:1px solid var(--border);font-size:.86rem">${a}</div>`;
+  });
+
+  // Risk factors grid
+  const rf = document.getElementById("risk-factors");
+  const factors = [
+    {label:"Probability",val:pct.toFixed(1)+"%",color},
+    {label:"Health Score",val:(res.health_score?.score||0)+"/100",color:res.health_score?.color||color},
+    {label:"Abnormal Values",val:(res.abnormal_values||[]).filter(b=>b.status!=="normal").length+" found",
+     color:(res.abnormal_values||[]).filter(b=>b.status!=="normal").length===0?"#22c55e":"#ef4444"},
+    {label:"Warning Indicators",val:warns.length+" detected",
+     color:warns.length===0?"#22c55e":"#f59e0b"},
+  ];
+  rf.innerHTML = "";
+  factors.forEach(f => {
+    rf.innerHTML += `<div class="stat-card">
+      <div class="stat-val" style="color:${f.color}">${f.val}</div>
+      <div class="stat-lbl">${f.label}</div>
+    </div>`;
+  });
+}
+
+init();
+</script>
+</body>
+</html>

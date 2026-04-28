@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>Recommendations — LiverAI</title>
+  <link rel="stylesheet" href="assets/css/base.css"/>
+  <style>
+    .rec-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;margin-bottom:1rem;}
+    .rec-card h3{font-size:1.05rem;font-weight:700;margin-bottom:1rem;display:flex;align-items:center;gap:.5rem;}
+    .rec-item{display:flex;gap:.75rem;padding:.65rem 0;border-bottom:1px solid var(--border);align-items:flex-start;}
+    .rec-item:last-child{border-bottom:none;}
+    .rec-icon{font-size:1.3rem;flex-shrink:0;margin-top:.1rem;}
+    .rec-text h4{font-size:.9rem;font-weight:700;margin-bottom:.25rem;}
+    .rec-text p{font-size:.83rem;color:var(--text2);line-height:1.55;}
+    .day-plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:.75rem;margin-top:.75rem;}
+    .day-card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:.9rem;}
+    .day-card h4{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--primary-l);margin-bottom:.6rem;}
+    .day-card ul{list-style:none;font-size:.78rem;color:var(--text2);}
+    .day-card li{padding:.2rem 0;}
+    .water-bar{height:20px;background:var(--bg3);border-radius:10px;overflow:hidden;margin-top:.5rem;}
+    .water-fill{height:100%;background:linear-gradient(90deg,#3b82f6,#2dd4bf);border-radius:10px;transition:width 1s ease;}
+    .alert-strip{background:var(--bg3);border-left:4px solid;border-radius:6px;padding:.85rem 1rem;margin-bottom:.6rem;}
+  </style>
+</head>
+<body>
+<div class="page-wrap">
+  <aside class="sidebar"><div id="nav"></div></aside>
+  <main class="main-content">
+    <div class="page-header">
+      <h1>💊 Personalized Recommendations</h1>
+      <p>Tailored diet, exercise, hydration, and lifestyle guidance based on your prediction</p>
+    </div>
+
+    <div id="no-result" class="empty-state">
+      <div class="empty-icon">💊</div>
+      <p><a href="predict.html">Run a prediction first</a> to get personalized recommendations.</p>
+    </div>
+
+    <div id="recs-content" class="hidden">
+
+      <!-- Urgency banner -->
+      <div id="urgency-banner" class="alert-strip" style="margin-bottom:1.5rem;font-size:.92rem;font-weight:600;"></div>
+
+      <!-- Clinical alerts -->
+      <div class="rec-card" id="alerts-card">
+        <h3>🚨 Clinical Biomarker Alerts</h3>
+        <div id="alerts-list"></div>
+      </div>
+
+      <!-- Diet plan -->
+      <div class="rec-card">
+        <h3>🥗 Personalized Diet Plan</h3>
+        <div id="diet-content"></div>
+        <div class="day-plan" id="meal-plan"></div>
+      </div>
+
+      <!-- Exercise -->
+      <div class="rec-card">
+        <h3>🏃 Exercise Recommendations</h3>
+        <div id="exercise-list"></div>
+      </div>
+
+      <!-- Hydration -->
+      <div class="rec-card">
+        <h3>💧 Daily Hydration Goal</h3>
+        <div id="hydration-content"></div>
+        <div style="margin-top:.75rem">
+          <div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:.3rem;">
+            <span>Daily water target</span><span id="water-target" style="font-weight:700;color:#3b82f6">8 glasses</span>
+          </div>
+          <div class="water-bar"><div class="water-fill" id="water-fill" style="width:0%"></div></div>
+        </div>
+      </div>
+
+      <!-- Lifestyle -->
+      <div class="rec-card">
+        <h3>🌿 General Lifestyle Guidance</h3>
+        <div id="lifestyle-list"></div>
+      </div>
+
+      <!-- Supplements -->
+      <div class="rec-card">
+        <h3>💊 Supplement Considerations <span style="font-size:.75rem;font-weight:400;color:var(--text3)">(Always consult your doctor first)</span></h3>
+        <div id="supp-list"></div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script src="assets/js/nav.js"></script>
+<script>
+renderNav("nav");
+
+const DIET_BY_RISK = {
+  Low: {
+    summary: "Your diet should focus on liver maintenance and prevention.",
+    meals: {
+      "Breakfast": ["Oats with berries","Green tea","Whole grain toast"],
+      "Lunch":     ["Grilled fish","Brown rice","Steamed vegetables"],
+      "Snack":     ["Fresh fruits","Nuts (unsalted)","Yogurt"],
+      "Dinner":    ["Lentil soup","Salad","Whole wheat bread"],
+      "Avoid":     ["Processed meats","High-fat fried food","Sugary drinks"],
+      "Limit":     ["Alcohol (<1 unit/day)","Added salt","Red meat"],
+    }
+  },
+  Medium: {
+    summary: "Your diet needs active modification to reduce liver burden.",
+    meals: {
+      "Breakfast": ["Vegetable omelette","Herbal tea","Fruit salad"],
+      "Lunch":     ["Baked chicken","Quinoa","Green vegetables"],
+      "Snack":     ["Apple or pear","Almonds (8–10)","Buttermilk"],
+      "Dinner":    ["Vegetable dal","Steamed rice","Cucumber salad"],
+      "Strict Avoid": ["Alcohol (any amount)","Deep-fried food","Processed cheese","Sugary snacks"],
+      "Limit":     ["Salt <2g/day","Red meat","Saturated fats"],
+    }
+  },
+  High: {
+    summary: "Critical dietary changes required. Work with a dietitian immediately.",
+    meals: {
+      "Breakfast": ["Steamed oats","Ginger-lemon water","Banana"],
+      "Lunch":     ["Steamed white fish","Boiled vegetables","Small portion rice"],
+      "Snack":     ["Coconut water","Plain crackers","Small apple"],
+      "Dinner":    ["Clear vegetable soup","Boiled lentils","Plain bread"],
+      "Strictly Avoid": ["Alcohol (zero tolerance)","Red meat","Fried food","Salt >1.5g/day","Processed food","Sugary items"],
+      "Must Include": ["Turmeric","Garlic","Green leafy veg","Citrus fruits"],
+    }
+  }
+};
+
+const EXERCISE_BY_RISK = {
+  Low: [
+    {icon:"🚶",title:"Daily Walking","desc":"30 minutes brisk walking, 5 days/week. Helps maintain healthy weight and liver metabolism."},
+    {icon:"🏊",title:"Swimming or Cycling","desc":"Low-impact aerobic activities 2–3x per week maintain cardiovascular health."},
+    {icon:"🧘",title:"Yoga / Stretching","desc":"15–20 min daily. Reduces stress which is linked to liver inflammation."},
+    {icon:"🏋️",title:"Light Strength Training","desc":"2x per week, 20 minutes. Helps reduce fatty liver deposits."},
+  ],
+  Medium: [
+    {icon:"🚶",title:"Daily Walks (Mandatory)","desc":"45 min walk daily. Essential for reducing liver fat and improving insulin sensitivity."},
+    {icon:"🚴",title:"Cardio 3–4x/week","desc":"30 min cycling, swimming, or elliptical. Directly reduces liver enzyme levels."},
+    {icon:"🧘",title:"Stress Management","desc":"Yoga or meditation daily. Chronic stress elevates ALT/AST — manage it actively."},
+    {icon:"⚠️",title:"Avoid High-Intensity","desc":"No heavy weightlifting or HIIT until liver enzymes normalize."},
+  ],
+  High: [
+    {icon:"🚶",title:"Light Walking Only","desc":"15–20 min gentle walk daily. No strenuous exercise until medically cleared."},
+    {icon:"🧘",title:"Gentle Yoga / Breathing","desc":"10 min breathing exercises twice daily. Helps oxygenate liver tissue."},
+    {icon:"🛌",title:"Prioritize Rest","desc":"8–9 hours of sleep. Liver regeneration primarily occurs during sleep."},
+    {icon:"🚫",title:"Avoid All Heavy Exercise","desc":"Heavy exercise can acutely raise liver enzymes. Wait for medical clearance."},
+  ]
+};
+
+const LIFESTYLE_TIPS = [
+  {icon:"🚫",title:"Zero Alcohol","desc":"Alcohol is the #1 preventable cause of liver damage. Eliminate completely if at medium/high risk."},
+  {icon:"💊",title:"Medication Caution","desc":"Avoid self-medicating with NSAIDs (ibuprofen), paracetamol overdose, or herbal supplements without medical guidance."},
+  {icon:"😴",title:"Quality Sleep","desc":"7–9 hours per night. The liver performs most detoxification and regeneration during deep sleep."},
+  {icon:"🧘",title:"Stress Reduction","desc":"Chronic stress raises cortisol which impairs liver function. Practice mindfulness or meditation."},
+  {icon:"🚬",title:"Stop Smoking","desc":"Smoking compounds oxidative stress on the liver, worsening any existing damage."},
+  {icon:"📅",title:"Regular Testing","desc":"Liver function tests every 3 months if at medium/high risk. Every 6–12 months if low risk."},
+  {icon:"⚖️",title:"Healthy Weight","desc":"Even 5–10% weight loss significantly reduces non-alcoholic fatty liver disease (NAFLD)."},
+];
+
+const SUPPLEMENTS = [
+  {icon:"🌿",name:"Milk Thistle (Silymarin)","dose":"200–400 mg/day","note":"Most studied liver-protective supplement. Reduces inflammation."},
+  {icon:"🫚",name:"Omega-3 Fish Oil","dose":"1–3g/day","note":"Reduces liver fat in NAFLD. Choose purified EPA/DHA."},
+  {icon:"☀️",name:"Vitamin D","dose":"1000–2000 IU/day","note":"Deficiency linked to liver fibrosis. Get tested first."},
+  {icon:"🍋",name:"Vitamin E","dose":"400 IU/day","note":"Antioxidant; studied for non-alcoholic steatohepatitis (NASH)."},
+  {icon:"🧄",name:"N-Acetyl Cysteine (NAC)","dose":"600 mg/day","note":"Supports glutathione production — the liver's main antioxidant."},
+];
+
+function init() {
+  const res = getLastResult();
+  if (!res) return;
+  document.getElementById("no-result").classList.add("hidden");
+  document.getElementById("recs-content").classList.remove("hidden");
+
+  const rl   = res.risk_level;
+  const recs = res.recommendations;
+  const color= rl==="Low"?"#22c55e":rl==="Medium"?"#f59e0b":"#ef4444";
+
+  // Urgency banner
+  const ub = document.getElementById("urgency-banner");
+  ub.style.borderLeftColor = color;
+  ub.textContent = recs?.urgency || (rl==="Low"?"✅ Low risk — maintain current habits."
+    :rl==="Medium"?"⚠️ Moderate risk — lifestyle changes required. Consult doctor within 2–4 weeks."
+    :"🚨 High risk — immediate medical evaluation required.");
+
+  // Clinical alerts
+  const al = document.getElementById("alerts-list");
+  al.innerHTML = "";
+  const alerts = recs?.alerts || [];
+  if (alerts.length) {
+    alerts.forEach(a => {
+      al.innerHTML += `<div class="alert-strip" style="border-left-color:${color}">
+        <div style="font-weight:700;margin-bottom:.25rem">${a.icon} ${a.feature?.replace(/_/g," ")} — ${a.value} ${a.unit||""}</div>
+        <div style="font-size:.83rem;color:var(--text2);margin-bottom:.2rem">${a.msg}</div>
+        <div style="font-size:.8rem;color:var(--primary-l)">👉 ${a.action}</div>
+      </div>`;
+    });
+  } else {
+    al.innerHTML = "<p style='color:var(--text3);font-size:.85rem'>No specific biomarker alerts — all values within acceptable range.</p>";
+  }
+
+  // Diet plan
+  const diet = DIET_BY_RISK[rl] || DIET_BY_RISK.Low;
+  document.getElementById("diet-content").innerHTML =
+    `<p style="font-size:.88rem;color:var(--text2);margin-bottom:.75rem">${diet.summary}</p>`;
+  const mp = document.getElementById("meal-plan");
+  mp.innerHTML = "";
+  Object.entries(diet.meals).forEach(([meal, items]) => {
+    mp.innerHTML += `<div class="day-card">
+      <h4>${meal}</h4>
+      <ul>${items.map(i=>`<li>• ${i}</li>`).join("")}</ul>
+    </div>`;
+  });
+
+  // Exercise
+  const exList = document.getElementById("exercise-list");
+  exList.innerHTML = "";
+  (EXERCISE_BY_RISK[rl]||EXERCISE_BY_RISK.Low).forEach(e => {
+    exList.innerHTML += `<div class="rec-item">
+      <div class="rec-icon">${e.icon}</div>
+      <div class="rec-text"><h4>${e.title}</h4><p>${e.desc}</p></div>
+    </div>`;
+  });
+
+  // Hydration
+  const waterGlasses = rl==="Low"?8:rl==="Medium"?10:10;
+  document.getElementById("hydration-content").innerHTML = `
+    <div style="font-size:.88rem;color:var(--text2);line-height:1.6;">
+      <b>Daily target: ${waterGlasses} glasses (${waterGlasses*250}ml) of water.</b><br/>
+      The liver uses water to flush toxins. Dehydration concentrates bile and impairs liver filtration.
+      Start with a large glass of warm water each morning. Add lemon for mild liver stimulation.
+    </div>`;
+  document.getElementById("water-target").textContent = waterGlasses+" glasses";
+  setTimeout(()=>{ document.getElementById("water-fill").style.width = (waterGlasses/12*100)+"%" }, 300);
+
+  // Lifestyle
+  const lsList = document.getElementById("lifestyle-list");
+  lsList.innerHTML = "";
+  LIFESTYLE_TIPS.forEach(t => {
+    lsList.innerHTML += `<div class="rec-item">
+      <div class="rec-icon">${t.icon}</div>
+      <div class="rec-text"><h4>${t.title}</h4><p>${t.desc}</p></div>
+    </div>`;
+  });
+
+  // Supplements
+  const sList = document.getElementById("supp-list");
+  sList.innerHTML = "";
+  SUPPLEMENTS.forEach(s => {
+    sList.innerHTML += `<div class="rec-item">
+      <div class="rec-icon">${s.icon}</div>
+      <div class="rec-text">
+        <h4>${s.name} <span style="color:var(--purple);font-weight:400;font-size:.8rem">— ${s.dose}</span></h4>
+        <p>${s.note}</p>
+      </div>
+    </div>`;
+  });
+}
+
+init();
+</script>
+</body>
+</html>
